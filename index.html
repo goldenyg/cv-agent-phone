@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<title>CV Agent - טלפון</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f1f5f9;--card:#fff;--fg:#0f172a;--mut:#64748b;--line:#e2e8f0;--pri:#1f3a5f;--pri2:#2563eb;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--inp:#fff;--chip:#e0e7ff}
+html.dark{--bg:#0b1220;--card:#131c2e;--fg:#e5e7eb;--mut:#94a3b8;--line:#253047;--pri:#3b82f6;--pri2:#60a5fa;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--inp:#0f172a;--chip:#1e293b}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--pri);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+header button{background:transparent;border:0;color:#fff;font-size:20px;padding:4px 8px}
+main{padding:12px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.big{display:flex;gap:14px;align-items:center;width:100%;text-align:right;font-size:17px;font-weight:600;padding:18px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-bottom:12px}
+.big span.i{font-size:30px}.big small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;color:var(--fg);background:var(--inp);border:1px solid var(--line);border-radius:10px;padding:10px}
+textarea{min-height:90px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 14px;background:var(--pri);color:#fff;min-height:46px}
+.b.alt{background:var(--chip);color:var(--fg)}.b.ok{background:#16a34a}.b.wa{background:#25d366;color:#05301a}.b:disabled{opacity:.5}
+.b.w{width:100%;margin-top:10px}
+.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-size:14px}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.item{border-inline-start:3px solid var(--line);padding-inline-start:8px;margin:8px 0}
+.item.w{border-color:var(--warn)}
+.wl{font-size:12px;color:var(--warn)}
+details{margin-top:8px}summary{color:var(--pri2);font-weight:600;padding:6px 0}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border:0;color:var(--mut);font:inherit;font-size:12px;padding:8px 0}
+nav button b{display:block;font-size:22px}nav button.on{color:var(--pri2)}
+#toast{position:fixed;bottom:90px;inset-inline:16px;background:#111827;color:#fff;padding:12px 14px;border-radius:12px;display:none;z-index:9}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--pri2);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.ltr{direction:ltr;text-align:left}
+.hist{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.score{font-size:28px;font-weight:700}
+</style>
+</head>
+<body>
+<header><button id="back" onclick="go('home')" title="חזרה" style="display:none">→</button><h1 id="ttl">CV Agent</h1><span id="net" class="mut" style="color:#fff"></span><button onclick="theme()" title="מצב כהה / בהיר">🌓</button></header>
+<main id="m"></main>
+<nav><button data-v="home" onclick="go('home')"><b>🏠</b>בית</button><button data-v="hist" onclick="go('hist')"><b>🕘</b>יומן</button><button data-v="set" onclick="go('set')"><b>⚙</b>הגדרות</button></nav>
+<div id="toast"></div>
+<script>
+"use strict";
+/* CV Agent - אפליקציית טלפון (1.10.18). שלוחה קלה: כל היצירה נעשית בענן הפרטי שלך (GitHub Actions) עם אותו קוד כמו במחשב -
+   Fact Bank, שופט נאמנות, השלמות וציון. הטלפון רק שולח בקשה, מציג, עורך (העריכה נבדקת שוב בענן) ושולח. בלי שום מידע אישי בקוד. */
+const $=s=>document.querySelector(s), M=$("#m");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
+let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
+function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
+/* ---------- מצב כהה: אוטומטי (לפי הטלפון) / כהה / בהיר */
+function applyTheme(){const t=LS.get("theme","auto"), dark=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",dark);}
+function theme(){const order=["auto","dark","light"], t=LS.get("theme","auto"), n=order[(order.indexOf(t)+1)%3];LS.set("theme",n);applyTheme();toast({auto:"מצב תצוגה: אוטומטי (לפי הטלפון)",dark:"מצב כהה",light:"מצב בהיר"}[n],1500);}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme); applyTheme();
+/* ---------- GitHub (המאגר הפרטי שלך) */
+const API="https://api.github.com";
+const b64=s=>{const u=new TextEncoder().encode(s);let x="";for(let i=0;i<u.length;i+=0x8000)x+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(x);};
+async function gh(path,opt={}){
+  if(!CFG.repo||!CFG.token)throw new Error("לא הוגדר חיבור - ⚙ הגדרות");
+  const r=await fetch(API+"/repos/"+CFG.repo+path,{...opt,headers:{"Authorization":"Bearer "+CFG.token,"Accept":opt.raw?"application/vnd.github.raw":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.body?{"Content-Type":"application/json"}:{})}});
+  if(r.status===404&&opt.ok404)return null;
+  if(!r.ok){let m="";try{m=(await r.json()).message||"";}catch(e){} throw new Error({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"}[r.status]?`${({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"})[r.status]} (${r.status})`:`GitHub ${r.status} ${m}`);}
+  return opt.blob?r.blob():opt.raw?r.text():r.json();
+}
+const putFile=(path,obj,msg)=>gh("/contents/"+path,{method:"PUT",body:JSON.stringify({message:msg,content:b64(JSON.stringify(obj,null,1))})});
+/* קבצים שהורדו נשמרים בטלפון (נפתחים גם בלי רשת) */
+async function fileBlob(path){
+  const key="https://cvp.local/"+path; let c=null;
+  try{c=await caches.open("cvp-files"); const hit=await c.match(key); if(hit)return hit.blob();}catch(e){}
+  const bl=await gh("/contents/"+path.split("/").map(encodeURIComponent).join("/"),{raw:true,blob:true});
+  try{if(c)await c.put(key,new Response(bl));}catch(e){}
+  return bl;
+}
+/* ---------- תור לא-מקוון: בקשות ורשומות יומן נשלחות כשיש רשת */
+function queue(){return LS.get("queue",[]);}
+async function flush(){
+  const q=queue(); if(!q.length||!navigator.onLine)return; const left=[];
+  for(const it of q){try{await putFile(it.path,it.obj,it.msg);}catch(e){left.push(it);}}
+  LS.set("queue",left); if(q.length!==left.length)toast(`נשלחו ${q.length-left.length} פריטים שהמתינו לרשת`);
+  netState();
+}
+async function safePut(path,obj,msg){try{await putFile(path,obj,msg);return true;}catch(e){if(!navigator.onLine||/fetch|network/i.test(e.message)){const q=queue();q.push({path,obj,msg});LS.set("queue",q);netState();return false;}throw e;}}
+function netState(){const n=queue().length;$("#net").textContent=(navigator.onLine?"":"⚡ לא מקוון ")+(n?`⏳${n}`:"");}
+addEventListener("online",()=>{netState();flush();});addEventListener("offline",netState);
+const newId=()=>new Date().toISOString().replace(/[-:]/g,"").replace(/\..*/,"").replace("T","-")+"-"+Math.random().toString(36).slice(2,6);
+/* ---------- ניווט */
+function go(v,arg){VIEW=v;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));$("#back").style.display=v==="home"?"none":"";scrollTo(0,0);
+  if(!CFG.repo||!CFG.token){if(v!=="set"){v="set";VIEW=v;}}
+  ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist}[v]||home)(arg);}
+function home(){
+  $("#ttl").textContent="CV Agent";
+  const nm=PACK&&PACK.profiles?(PACK.profiles.he||PACK.profiles.en||{}).name:"";
+  const pend=LS.get("pending",[]);
+  M.innerHTML=`${nm?`<p class="mut">שלום ${esc(nm)} 👋</p>`:""}
+  <button class="big" onclick="go('def')"><span class="i">📄</span><span>שליחת קו"ח ברירת מחדל<small>הקובץ המאושר שלך (עברית / אנגלית) - מיידי, גם בלי רשת אם כבר הורד</small></span></button>
+  <button class="big" onclick="go('tailor')"><span class="i">✨</span><span>קו"ח מותאם למשרה<small>מדביקים תיאור משרה / קישור. נוצר בענן עם כל הבדיקות המחמירות (~3 דקות)</small></span></button>
+  ${pend.length?`<div class="card"><b>בתהליך</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||"משרה")} <span class="mut">${esc(p.kind==="edit"?"(בדיקת עריכה)":"")}</span></span><button class="b alt" onclick="go('res','${p.id}')">פתח</button></div>`).join("")}</div>`:""}
+  ${INSTALL_EVT?`<button class="b ok w" onclick="installApp()">📲 התקן כאפליקציה (אייקון במסך הבית)</button>`:STANDALONE?"":`<p class="mut">📲 לאייקון במסך הבית: בתפריט ⋮ של Chrome > "הוספה למסך הבית" > "התקנה".</p>`}
+  <p class="mut">הכל נרשם ביומן המשרות במחשב (מתעדכן כשהמחשב פועל). מצב כהה: 🌓 למעלה.</p>`;
+}
+/* ---------- הגדרות */
+function viewSet(){
+  $("#ttl").textContent="הגדרות";
+  const hashRepo=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"";
+  M.innerHTML=`<div class="card"><b>חיבור לענן הפרטי שלך</b>
+  <p class="mut">את שני הערכים מקבלים במחשב: CV Agent > הגדרות החיפוש > 📱 אפליקציית טלפון.</p>
+  <label>מאגר (owner/name)</label><input id="srepo" class="ltr" placeholder="username/cv-agent-cloud" value="${esc(CFG.repo||hashRepo)}">
+  <label>טוקן GitHub (נשמר רק בטלפון הזה)</label><input id="stok" class="ltr" type="password" placeholder="github_pat_..." value="${esc(CFG.token)}">
+  <button class="b w" onclick="saveSet()">שמור ובדוק חיבור</button><div id="sres" class="mut" style="margin-top:8px"></div></div>
+  <div class="card"><b>תבנית הודעה (קו"ח ברירת מחדל)</b><p class="mut">{שם} = שם איש הקשר, {משרה}, {חברה}. בלי טענות על ניסיון - רק פנייה (הנוסח המותאם נבדק בענן).</p>
+  <label>עברית</label><textarea id="tmhe">${esc(tmpl("he"))}</textarea><label>English</label><textarea id="tmen" class="ltr">${esc(tmpl("en"))}</textarea>
+  <button class="b alt w" onclick="LS.set('tm',{he:$('#tmhe').value,en:$('#tmen').value});toast('נשמר')">שמור תבניות</button></div>
+  <div class="card"><b>תצוגה</b><div class="chips" style="margin-top:8px">${["auto","dark","light"].map(t=>`<button class="chip ${LS.get("theme","auto")===t?"on":""}" onclick="LS.set('theme','${t}');applyTheme();viewSet()">${{auto:"אוטומטי",dark:"כהה",light:"בהיר"}[t]}</button>`).join("")}</div></div>
+  ${aboutHtml()}
+  <div class="card"><button class="b alt w" onclick="refreshPack(true)">🔄 רענן נתונים מהמחשב (קו"ח ברירת מחדל)</button>
+  <p class="mut">עודכן: ${esc(PACK&&PACK.updated||"-")} · גרסה ${esc(PACK&&PACK.app_version||"-")}</p></div>`;
+}
+function aboutHtml(){const a=PACK&&PACK.about; if(!a)return ""; const p=(a.he&&a.he.name)?a.he:(a.en||{}), lt=p===a.en?' dir="ltr" style="text-align:left"':"";
+  return `<details class="card"><summary>ℹ אודות</summary>${p.name?`<div${lt}><b style="font-size:18px">${esc(p.name)}</b>${p.headline?`<div><b>${esc(p.headline)}</b></div>`:""}${p.about?`<div class="mut">${esc(p.about)}</div>`:""}
+   ${(p.links||[]).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||l.url)}</a>`).join(" · ")}</div>`:""}
+   <p><b>CV Agent</b> <span class="mut">${esc(a.version||"")}</span><br>${esc(a.app_he||"")}</p><p class="mut">© ${esc(a.name||"")} · נבנה בשיתוף Claude (Anthropic)</p></details>`;}
+async function saveSet(){
+  CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:$("#stok").value.trim()};LS.set("cfg",CFG);
+  $("#sres").innerHTML=`<span class="spin"></span> בודק...`;
+  try{await gh("");await refreshPack(false);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
+  catch(e){$("#sres").innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`;}
+}
+async function refreshPack(t){try{PACK=JSON.parse(await gh("/contents/pack/phone.json",{raw:true}));LS.set("pack",PACK);try{(await caches.open("cvp-files")).keys().then(ks=>ks.forEach(k=>/pack\/default/.test(k.url)&&caches.open("cvp-files").then(c=>c.delete(k))));}catch(e){} if(t){toast("עודכן");viewSet();}}catch(e){if(t)toast("✗ "+e.message);else throw e;}}
+const TM={he:"שלום {שם},\nמצורפים קורות החיים שלי{למשרה}. אשמח לשיחה.\nתודה,\n{אני}",en:"Hello {שם},\nPlease find my resume attached{למשרה}. I would welcome the opportunity to talk.\nBest regards,\n{אני}"};
+function tmpl(l){return (LS.get("tm",{})||{})[l]||TM[l];}
+/* ---------- נמען (משותף לשני המסלולים) */
+function recipientHtml(pre={}){
+  const ag=pre.agency||{};
+  return `<div class="card"><b>למי לשלוח</b>
+  <div class="row"><div><label>שם</label><input id="rn" value="${esc(pre.name)}"></div><div><label>טלפון</label><input id="rp" class="ltr" inputmode="tel" placeholder="05X-XXXXXXX" value="${esc(pre.phone)}"></div></div>
+  ${"contacts" in navigator&&"select" in navigator.contacts?`<button class="b alt w" type="button" onclick="pickContact()">📇 בחר מאנשי הקשר</button>`:""}
+  <label>אימייל (לא חובה)</label><input id="re" class="ltr" inputmode="email" value="${esc(pre.email)}">
+  <div class="row"><div><label>משרה</label><input id="rj" value="${esc(pre.title)}"></div><div><label>חברה</label><input id="rc" value="${esc(pre.company)}"></div></div>
+  <details ${ag.company||ag.name?"open":""}><summary>➕ איש קשר נוסף (חברת השמה)</summary>
+  <div class="row"><div><label>חברת השמה</label><input id="ac" value="${esc(ag.company)}"></div><div><label>שם</label><input id="an" value="${esc(ag.name)}"></div></div>
+  <div class="row"><div><label>טלפון</label><input id="ap" class="ltr" inputmode="tel" value="${esc(ag.phone)}"></div><div><label>אימייל</label><input id="ae" class="ltr" value="${esc(ag.email)}"></div></div>
+  <label class="mut"><input type="checkbox" id="toag" style="width:auto"> לשלוח לאיש הקשר של חברת ההשמה (במקום לחברה)</label></details></div>`;
+}
+async function pickContact(){try{const [c]=await navigator.contacts.select(["name","tel","email"],{multiple:false}); if(!c)return;
+  const tgt=$("#toag")&&$("#toag").checked?["#an","#ap","#ae"]:["#rn","#rp","#re"];
+  if(c.name&&c.name[0])$(tgt[0]).value=c.name[0]; if(c.tel&&c.tel[0])$(tgt[1]).value=c.tel[0]; if(c.email&&c.email[0])$(tgt[2]).value=c.email[0];}catch(e){toast("לא נבחר איש קשר");}}
+function recipient(){const g=s=>($(s)||{}).value?.trim()||"";
+  const agency={company:g("#ac"),name:g("#an"),phone:g("#ap"),email:g("#ae")}, toAg=$("#toag")&&$("#toag").checked;
+  return {contact:{name:g("#rn"),phone:g("#rp"),email:g("#re")},agency,toAg,job:{title:g("#rj"),company:g("#rc")},
+          to:toAg?{name:agency.name,phone:agency.phone,email:agency.email}:{name:g("#rn"),phone:g("#rp"),email:g("#re")}};}
+const waNum=p=>{let d=String(p||"").replace(/\D/g,""); if(d.startsWith("00"))d=d.slice(2); if(d.startsWith("0"))d="972"+d.slice(1); return d;};
+function fillMsg(t,r,lang){const P=(PACK&&PACK.profiles)||{};
+  const me=(P[lang]&&P[lang].name)||(lang==="he"?(P.en||{}).name_alt:(P.he||{}).name_alt)||(P.he||P.en||{}).name||"";
+  const job=r.job.title?(lang==="he"?` למשרת ${r.job.title}`:` for the ${r.job.title} position`)+(r.job.company?(lang==="he"?` ב${/^[\u0590-\u05FF]/.test(r.job.company)?"":"-"}${r.job.company}`:` at ${r.job.company}`):""):"";
+  return t.replace(/\{למשרה\}/g,job).replace(/\{משרה\}/g,r.job.title).replace(/\{חברה\}/g,r.job.company).replace(/\{אני\}/g,me)
+          .replace(/\{שם\}/g,r.to.name||"").replace(/(שלום|Hello) ,/g,"$1,");}
+/* ---------- שליחה + רישום ביומן */
+function sendHtml(){return `<div class="card"><b>שליחה</b>
+  <button class="b wa w" onclick="doSend('share')">📤 שתף קובץ + הודעה (וואטסאפ / Gmail / ...)</button>
+  <button class="b alt w" onclick="doSend('wa')">💬 פתח וואטסאפ למספר (הודעה בלבד, ואז צרף את הקובץ)</button>
+  <button class="b alt w" onclick="doSend('mail')">✉ אימייל (Gmail - עם הקובץ)</button>
+  <p class="mut">הנמען, החברה והקובץ נרשמים ביומן המשרות במחשב.</p></div>`;}
+let SEND=null; // {file:path, name, lang, kind, result, message()}
+async function doSend(how){
+  if(!SEND)return; if(SEND.blocked){toast(SEND.blocked,5000);return;}
+  const r=recipient(), msg=SEND.message(r); let ok=false;
+  if(how!=="wa"&&!SEND.file){toast("אין קובץ לשליחה");return;}
+  try{
+    if(how==="wa"){const n=waNum(r.to.phone); if(!n){toast("חסר מספר טלפון");return;}
+      open(`https://wa.me/${n}?text=${encodeURIComponent(msg)}`,"_blank"); ok=confirm("ההודעה נשלחה בוואטסאפ? (אישור = רישום ביומן. את הקובץ אפשר לשתף אחר כך עם 📤)");}
+    else{const bl=await fileBlob(SEND.file), f=new File([bl],SEND.name,{type:bl.type||(SEND.name.endsWith(".pdf")?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document")});
+      const data={files:[f],text:msg,title:SEND.subject||SEND.name}; if(how==="mail"&&SEND.subject)data.title=SEND.subject;
+      if(!navigator.canShare||!navigator.canShare({files:[f]})){const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download=SEND.name;a.click();toast("הדפדפן לא תומך בשיתוף קבצים - הקובץ הורד");ok=confirm("נשלח? (רישום ביומן)");}
+      else{try{await navigator.clipboard.writeText(msg);}catch(e){} await navigator.share(data); ok=true;}}
+  }catch(e){if(e.name==="AbortError"){toast("בוטל - לא נרשם");return;} toast("✗ "+e.message,5000);return;}
+  if(!ok)return;
+  const ent={id:newId(),at:new Date().toISOString().slice(0,19),kind:SEND.kind,result:SEND.result||"",default_file:SEND.kind==="default"?SEND.file:"",
+    job:{...r.job,url:SEND.url||"",lang:SEND.lang},contact:r.contact,agency:r.agency.company||r.agency.name?r.agency:null,via:{share:"שיתוף",wa:"וואטסאפ",mail:"אימייל"}[how],
+    to:r.to.phone||r.to.email||r.to.name,sent:true,note:r.toAg?"נשלח לחברת ההשמה":""};
+  const h=LS.get("hist",[]);h.unshift({...ent,file:SEND.name});LS.set("hist",h.slice(0,300));
+  const sent=await safePut(`journal/${ent.id}.json`,ent,"phone: sent "+(r.job.title||SEND.name));
+  toast(sent?"✓ נרשם ביומן":"✓ נשמר - יירשם ביומן כשתחזור הרשת");
+}
+/* ---------- קו"ח ברירת מחדל */
+function viewDefault(){
+  $("#ttl").textContent="קו\"ח ברירת מחדל";
+  const ds=(PACK&&PACK.defaults)||[], st=LS.get("defsel",{lang:ds.some(x=>x.startsWith("he"))?"he":"en",fmt:"pdf"});
+  const has=(l,f)=>ds.includes(`${l}.${f}`), other=LS.get("defcloud",{});
+  const chip=(k,v,t)=>`<button class="chip ${st[k]===v?"on":""}" onclick="LS.set('defsel',{...LS.get('defsel',{lang:'he',fmt:'pdf'}),${k}:'${v}'});viewDefault()">${t}</button>`;
+  const path=has(st.lang,st.fmt)?`pack/default/${st.lang}.${st.fmt}`:(other[st.lang]&&other[st.lang][st.fmt])||"";
+  M.innerHTML=`<div class="card"><div class="chips">${chip("lang","he","עברית")}${chip("lang","en","English")}<span style="width:12px"></span>${chip("fmt","pdf","PDF")}${chip("fmt","docx","Word")}</div>
+  <p class="mut">${path?`✓ ${esc(path.split("/").pop())} - הקובץ המאושר מהמחשב (${esc(PACK&&PACK.updated||"")})`:`<span class="warn">אין קובץ ${st.lang==="he"?"בעברית":"באנגלית"} מוכן.</span>`}</p>
+  ${path?`<button class="b alt" onclick="preview('${esc(path)}')">👁 תצוגה</button>`:`<button class="b w" onclick="cloudDefault('${st.lang}')">צור בענן (תרגום נאמן מהקובץ המאושר, ~3 דקות)</button>`}</div>
+  ${recipientHtml({})}<div class="card"><label>הודעה</label><textarea id="msg"></textarea><button class="b alt" onclick="$('#msg').value=fillMsg(tmpl('${st.lang}'),recipient(),'${st.lang}')">↺ מהתבנית</button></div>${sendHtml()}`;
+  const fill=()=>{if(!$("#msg").dataset.edited)$("#msg").value=fillMsg(tmpl(st.lang),recipient(),st.lang);};
+  M.querySelectorAll("#rn,#rj,#rc,#an,#toag").forEach(e=>e.addEventListener("input",fill)); $("#msg").addEventListener("input",()=>$("#msg").dataset.edited=1); fill();
+  const me=PACK&&PACK.profiles&&(PACK.profiles[st.lang]||{}).name||"cv";
+  SEND=path?{kind:"default",file:path,lang:st.lang,name:`${me.replace(/\s+/g,"_")}_${st.lang==="he"?"קורות_חיים":"Resume"}.${st.fmt}`,message:()=>$("#msg").value}:null;
+}
+async function preview(path){try{const bl=await fileBlob(path);open(URL.createObjectURL(bl),"_blank");}catch(e){toast("✗ "+e.message);}}
+async function cloudDefault(lang){const id=newId();await submit({id,kind:"default",lang},{title:`קו"ח ברירת מחדל (${lang==="he"?"עברית":"English"})`});}
+/* ---------- קו"ח מותאם למשרה */
+function viewTailor(){
+  $("#ttl").textContent="קו\"ח מותאם למשרה";
+  M.innerHTML=`<div class="card"><label>תיאור המשרה (הדבק)</label><textarea id="jt" style="min-height:180px" placeholder="הדבק כאן את כל טקסט המודעה..."></textarea>
+  <label>או קישור למשרה</label><input id="ju" class="ltr" inputmode="url" placeholder="https://...">
+  <label>שפת המסמכים</label><select id="jl"><option value="">לפי שפת המשרה</option><option value="he">עברית</option><option value="en">English</option></select>
+  <label class="mut"><input type="checkbox" id="jcl" style="width:auto"> גם מכתב מקדים</label>
+  <button class="b w" onclick="tailor()">✨ צור (בענן, עם כל הבדיקות)</button>
+  <p class="mut">אותו תהליך כמו במחשב: רק עובדות מהקו"ח המאושר (Fact Bank), שופט נאמנות, השלמות וציון ATS. אפשר לסגור את האפליקציה - התוצאה תחכה כאן.</p></div>`;
+}
+async function tailor(){
+  const t=$("#jt").value.trim(), u=$("#ju").value.trim();
+  if(!t&&!u){toast("הדבק תיאור משרה או קישור");return;}
+  const docs=["resume","whatsapp","email"].concat($("#jcl").checked?["cover_letter"]:[]);
+  await submit({id:newId(),kind:"tailor",job_text:t,job_url:u,lang:$("#jl").value,docs},{title:(t.split("\n").find(x=>x.trim())||u).slice(0,60)});
+}
+async function submit(req,meta){
+  const id=req.id, pend=LS.get("pending",[]);
+  const sent=await safePut(`requests/${id}.json`,req,`phone: ${req.kind}`).catch(e=>{toast("✗ "+e.message,6000);return null;});
+  if(sent===null)return;
+  pend.unshift({id,kind:req.kind,title:meta.title,at:Date.now(),base:req.base||""});LS.set("pending",pend);
+  toast(sent?"נשלח לענן ✓":"אין רשת - יישלח אוטומטית כשתחזור");
+  go("res",id);
+}
+/* ---------- תוצאה: הצגה, עריכה (נבדקת שוב בענן), שליחה */
+let POLL=null;
+async function viewResult(id){
+  clearTimeout(POLL); $("#ttl").textContent="תוצאה";
+  const cached=LS.get("res_"+id,null);
+  if(cached)return showResult(cached);
+  const p=LS.get("pending",[]).find(x=>x.id===id)||{};
+  M.innerHTML=`<div class="card"><span class="spin"></span> <b>יוצר בענן...</b><p class="mut">${esc(p.title||"")}</p><p class="mut">בדרך כלל 2-4 דקות (הפעלה + LibreOffice + מודל השפה + בדיקת נאמנות). אפשר לסגור ולחזור.</p>
+  ${CFG.repo?`<a class="mut" href="https://github.com/${esc(CFG.repo)}/actions" target="_blank" rel="noopener">מצב הריצה ב-GitHub</a>`:""}<div id="pst" class="mut"></div></div>`;
+  const tick=async()=>{if(VIEW!=="res")return;
+    try{const t=await gh(`/contents/results/${id}/result.json`,{raw:true,ok404:true}); if(t){const r=JSON.parse(t);LS.set("res_"+id,r);LS.set("pending",LS.get("pending",[]).filter(x=>x.id!==id));
+        if(r.status==="ok"&&r.kind!=="default"){const h=LS.get("gen",[]);h.unshift({id,title:r.job&&r.job.title,company:r.job&&r.job.company,at:r.finished});LS.set("gen",h.slice(0,100));}
+        if(r.kind==="default"&&r.status==="ok"){const o=LS.get("defcloud",{});o[r.target_lang]={pdf:r.files.resume_pdf||"",docx:r.files.resume_docx||""};LS.set("defcloud",o);toast("✓ נוצר");return go("def");}
+        return showResult(r);}
+      $("#pst")&&($("#pst").textContent="בודק שוב... "+new Date().toLocaleTimeString("he-IL"));}catch(e){$("#pst")&&($("#pst").textContent="✗ "+e.message);}
+    POLL=setTimeout(tick,12000);};
+  tick();
+}
+function itemHtml(path,it,ltr){const w=(it.warnings||[]).filter(x=>x);return `<div class="item ${w.length?"w":""}"><textarea data-p="${path}" class="${ltr?"ltr":""}" rows="2" oninput="dirty()">${esc(it.text)}</textarea>${w.map(x=>`<div class="wl">⚠ ${esc(x)}</div>`).join("")}</div>`;}
+function showResult(r){
+  CUR=r;
+  if(r.status!=="ok"){M.innerHTML=`<div class="card"><b class="bad">✗ היצירה נכשלה</b><p>${esc(r.error)}</p><button class="b alt" onclick="go('tailor')">נסה שוב</button></div>`;return;}
+  const lt=r.target_lang==="en", res=r.resume, sc=r.score||{};
+  const scoreTxt=sc&&sc.after&&sc.after.total!=null?`${sc.after.total}%`:"", before=sc&&sc.before&&sc.before.total!=null?` (המקורי: ${sc.before.total}%)`:"";
+  M.innerHTML=`<div class="card"><b>${esc(r.job.title||"משרה")}</b>${r.job.company?` · ${esc(r.job.company)}`:""}
+   ${scoreTxt?`<div><span class="score">${esc(scoreTxt)}</span> <span class="mut">התאמת ATS${before}</span></div>`:""}
+   ${(r.warnings||[]).length?`<details><summary>⚠ ${r.warnings.length} הערות</summary>${r.warnings.map(w=>`<div class="wl">${esc(w)}</div>`).join("")}</details>`:`<div class="ok">✓ בלי הערות</div>`}
+   <div class="row" style="margin-top:8px">${r.files.resume_pdf?`<button class="b alt" onclick="preview('${esc(r.files.resume_pdf)}')">👁 PDF</button>`:""}${r.files.report_html?`<button class="b alt" onclick="preview('${esc(r.files.report_html)}')">📋 דוח שינויים</button>`:""}</div></div>
+  ${res?`<details class="card"><summary>✏ עריכת הקו"ח (כל שינוי נבדק מול ה-Fact Bank)</summary>
+    ${res.headline!=null?`<label>כותרת</label>${itemHtml("headline",{text:res.headline},lt)}`:""}
+    ${res.summary?`<label>תמצית</label>${itemHtml("summary",res.summary,lt)}`:""}
+    ${(res.highlights||[]).length?`<label>הישגים</label>${res.highlights.map((b,i)=>itemHtml("highlights."+i,b,lt)).join("")}`:""}
+    ${(res.experience||[]).map((e,ei)=>`<label>${esc(e.label)}</label>${e.bullets.map((b,i)=>itemHtml(`experience.${ei}.${i}`,b,lt)).join("")}`).join("")}
+    ${(res.projects||[]).map((e,ei)=>`<label>${esc(e.label)}</label>${e.bullets.map((b,i)=>itemHtml(`projects.${ei}.${i}`,b,lt)).join("")}`).join("")}
+    ${(res.additional||[]).length?`<label>מידע נוסף</label>${res.additional.map((b,i)=>itemHtml("additional."+i,b,lt)).join("")}`:""}
+    <p class="mut">למחוק נקודה: לרוקן את התיבה.</p></details>`:""}
+  ${r.whatsapp?`<div class="card"><label>הודעת וואטסאפ</label>${itemHtml("whatsapp",r.whatsapp,lt)}</div>`:""}
+  ${r.email?`<details class="card"><summary>✉ אימייל</summary><label>נושא</label><input id="esub" class="${lt?"ltr":""}" value="${esc(r.email.subject)}" oninput="dirty()">${itemHtml("email",r.email,lt)}</details>`:""}
+  <div id="chk"></div>
+  ${recipientHtml({name:r.job.contact&&r.job.contact.name,phone:r.job.contact&&r.job.contact.phone,email:r.job.contact&&r.job.contact.email,title:r.job.title,company:r.job.company})}
+  <div class="card"><div class="chips">${r.files.resume_pdf?`<button class="chip on" id="fpdf" onclick="fmt('pdf')">PDF</button>`:""}${r.files.resume_docx?`<button class="chip ${r.files.resume_pdf?"":"on"}" id="fdocx" onclick="fmt('docx')">Word</button>`:""}</div></div>
+  ${sendHtml()}`;
+  fmt(r.files.resume_pdf?"pdf":"docx");
+}
+function fmt(f){if(!CUR)return; const p=CUR.files["resume_"+f]; document.querySelectorAll("#fpdf,#fdocx").forEach(b=>b.classList.toggle("on",b.id==="f"+f));
+  SEND={kind:"tailored",result:CUR.id,file:p,lang:CUR.target_lang,url:CUR.job.url,name:(p||"").split("/").pop(),subject:CUR.email&&CUR.email.subject,
+        message:()=>(CUR.whatsapp&&CUR.whatsapp.text)||fillMsg(tmpl(CUR.target_lang),recipient(),CUR.target_lang)};}
+function dirty(){SEND&&(SEND.blocked="שינית את הנוסח - לחץ '🔎 בדוק עריכות בענן' לפני שליחה (כל טקסט נבדק מול ה-Fact Bank)");
+  $("#chk").innerHTML=`<div class="card"><button class="b w" onclick="checkEdits()">🔎 בדוק עריכות בענן (~3 דקות)</button><p class="mut">הקבצים נוצרים מחדש עם העריכה, ומה שלא נתמך ע"י הקו"ח המקורי יסומן ⚠.</p></div>`;}
+function checkEdits(){
+  const r=CUR, v=p=>{const e=M.querySelector(`[data-p="${p}"]`);return e?e.value:"";}, res=r.resume;
+  const ed={};
+  if(res)ed.resume={headline:v("headline"),summary:res.summary?{text:v("summary")}:null,highlights:(res.highlights||[]).map((_,i)=>({text:v("highlights."+i)})),
+    experience:(res.experience||[]).map((e,ei)=>({exp_id:e.exp_id,bullets:e.bullets.map((_,i)=>({text:v(`experience.${ei}.${i}`)}))})),
+    projects:(res.projects||[]).map((e,ei)=>({project_id:e.project_id,bullets:e.bullets.map((_,i)=>({text:v(`projects.${ei}.${i}`)}))})),
+    additional:(res.additional||[]).map((_,i)=>({text:v("additional."+i)})),competencies:res.competencies,skill_ids:res.skill_ids};
+  if(r.whatsapp)ed.whatsapp={text:v("whatsapp")};
+  if(r.email)ed.email={text:v("email"),subject:($("#esub")||{}).value||r.email.subject};
+  submit({id:newId(),kind:"edit",base:r.id,edits:ed},{title:(r.job.title||"")+" (עריכה)"});
+}
+/* ---------- יומן (בטלפון) */
+function viewHist(){
+  $("#ttl").textContent="יומן";
+  const h=LS.get("hist",[]), g=LS.get("gen",[]), q=queue();
+  M.innerHTML=`<div class="card"><input id="hq" placeholder="🔎 חיפוש: משרה, חברה, איש קשר..." oninput="viewHistF()"></div>
+  ${q.length?`<div class="card warn">⏳ ${q.length} פריטים ממתינים לרשת <button class="b alt" onclick="flush()">שלח עכשיו</button></div>`:""}
+  <div class="card"><b>נשלחו</b><div id="hl"></div></div>
+  <div class="card"><b>נוצרו בענן</b>${g.map(x=>`<div class="hist"><span>${esc(x.title||"משרה")} <span class="mut">${esc(x.company||"")} · ${esc((x.at||"").slice(0,10))}</span></span><button class="b alt" onclick="go('res','${x.id}')">פתח</button></div>`).join("")||`<p class="mut">עדיין אין</p>`}</div>`;
+  viewHistF();
+}
+function viewHistF(){const q=($("#hq").value||"").toLowerCase(), h=LS.get("hist",[]).filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q));
+  $("#hl").innerHTML=h.map(x=>`<div class="hist"><span><b>${esc(x.job.title||x.file)}</b> ${esc(x.job.company||"")}<br><span class="mut">${esc(x.at.replace("T"," ").slice(0,16))} · ${esc(x.via)} · ${esc(x.contact.name||x.to||"")}${x.agency?` · דרך ${esc(x.agency.company||x.agency.name)}`:""}</span></span></div>`).join("")||`<p class="mut">עדיין אין</p>`;}
+/* ---------- התקנה כאפליקציה (אייקון במסך הבית; אותו אייקון כמו במחשב) */
+let INSTALL_EVT=null; const STANDALONE=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault(); INSTALL_EVT=e; if(VIEW==="home")home();});
+addEventListener("appinstalled",()=>{INSTALL_EVT=null; toast("✓ הותקן - האייקון במסך הבית"); if(VIEW==="home")home();});
+async function installApp(){if(!INSTALL_EVT)return; INSTALL_EVT.prompt(); try{await INSTALL_EVT.userChoice;}catch(e){} INSTALL_EVT=null; if(VIEW==="home")home();}
+/* ---------- הפעלה */
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+netState(); flush();
+/* 1.10.21: קישור התקנה בלחיצה אחת מהמחשב (#repo=...&t=...) - נשמר בטלפון בלבד, והכתובת מנוקה מיד */
+{const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
+ if(hr&&ht){CFG={repo:hr,token:ht}; LS.set("cfg",CFG); history.replaceState(null,"",location.pathname);
+   refreshPack(false).then(()=>{toast("✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",6000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});}}
+{const h=(location.hash.match(/^#(def|tailor|hist)$/)||[])[1]; go(CFG.repo&&CFG.token?(h||"home"):"set");}  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
+</script>
+</body>
+</html>

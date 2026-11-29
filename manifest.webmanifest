@@ -1,0 +1,25 @@
+{
+  "name": "CV Agent - טלפון",
+  "short_name": "CV Agent",
+  "description": "שליחת קורות חיים מהטלפון - שלוחה של CV Agent",
+  "id": "./",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1f3a5f",
+  "theme_color": "#1f3a5f",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "קו\"ח ברירת מחדל", "short_name": "ברירת מחדל", "url": "./#def", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
+    {"name": "קו\"ח מותאם למשרה", "short_name": "מותאם למשרה", "url": "./#tailor", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
+    {"name": "יומן", "url": "./#hist", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
+  ]
+}
