@@ -131,7 +131,7 @@ function aboutHtml(){const a=PACK&&PACK.about; if(!a)return ""; const p=(a.he&&a
    ${(p.links||[]).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||l.url)}</a>`).join(" · ")}</div>`:""}
    <p><b>CV Agent</b> <span class="mut">${esc(a.version||"")}</span><br>${esc(a.app_he||"")}</p><p class="mut">© ${esc(a.name||"")} · נבנה בשיתוף Claude (Anthropic)</p></details>`;}
 async function saveSet(){
-  CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:$("#stok").value.trim()};LS.set("cfg",CFG);
+  CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:$("#stok").value.trim()};saveCfgEverywhere(CFG);
   $("#sres").innerHTML=`<span class="spin"></span> בודק...`;
   try{await gh("");await refreshPack(false);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
   catch(e){$("#sres").innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`;}
@@ -314,11 +314,33 @@ async function installApp(){if(!INSTALL_EVT)return; INSTALL_EVT.prompt(); try{aw
 /* ---------- הפעלה */
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 netState(); flush();
-/* 1.10.21: קישור התקנה בלחיצה אחת מהמחשב (#repo=...&t=...) - נשמר בטלפון בלבד, והכתובת מנוקה מיד */
-{const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
- if(hr&&ht){CFG={repo:hr,token:ht}; LS.set("cfg",CFG); history.replaceState(null,"",location.pathname);
-   refreshPack(false).then(()=>{toast("✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",6000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});}}
-{const h=(location.hash.match(/^#(def|tailor|hist)$/)||[])[1]; go(CFG.repo&&CFG.token?(h||"home"):"set");}  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
+/* 1.10.22: החיבור נשמר בכמה מקומות בטלפון (localStorage + IndexedDB + Cache) ומבקש אחסון קבוע - כדי שלא יימחק.
+   בדפדפן הפנימי של טלגרם / אפליקציה אחרת הנתונים לא נשמרים: מציגים הסבר, ולא מוחקים את הקישור מהכתובת (כך "פתח ב-Chrome" מעביר את החיבור). */
+const INAPP=/Telegram|FBAN|FBAV|Instagram|Line\/|; wv\)/i.test(navigator.userAgent||"");
+const KV={open(){return new Promise((ok,no)=>{try{const r=indexedDB.open("cvp",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}catch(e){no(e);}});},
+ async get(k){try{const d=await KV.open();return await new Promise(ok=>{const q=d.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(undefined);});}catch(e){return undefined;}},
+ async set(k,v){try{const d=await KV.open();d.transaction("kv","readwrite").objectStore("kv").put(v,k);}catch(e){}}};
+async function saveCfgEverywhere(c){LS.set("cfg",c); await KV.set("cfg",c);
+  try{const ca=await caches.open("cvp-cfg"); await ca.put("./__cfg__",new Response(JSON.stringify(c),{headers:{"Content-Type":"application/json"}}));}catch(e){}
+  try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}}
+async function restoreCfg(){if(CFG.repo&&CFG.token)return true;
+  let c=await KV.get("cfg");
+  if(!(c&&c.repo&&c.token)){try{const r=await (await caches.open("cvp-cfg")).match("./__cfg__"); if(r)c=await r.json();}catch(e){}}
+  if(c&&c.repo&&c.token){CFG=c; LS.set("cfg",c); return true;} return false;}
+function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
+  d.style.cssText="background:#b45309;color:#fff;padding:10px 12px;font-size:14px;line-height:1.5";
+  d.innerHTML="⚠ נפתח בתוך הדפדפן של טלגרם - כאן החיבור <b>לא נשמר</b> ויתבקש שוב בכל פתיחה.<br>פעם אחת: ⋮ למעלה ← <b>פתח ב-Chrome</b> (החיבור עובר איתו) ← <b>📲 התקן כאפליקציה</b>, ומאז פותחים מהאייקון.<br>או בטלגרם: הגדרות ← הגדרות צ'אט ← כבה <b>דפדפן מובנה</b>.";
+  document.body.prepend(d);}
+(async()=>{
+ inappBanner();
+ const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
+ if(hr&&ht){CFG={repo:hr,token:ht}; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
+   refreshPack(false).then(()=>{toast(INAPP?"✓ מחובר. עכשיו: ⋮ ← פתח ב-Chrome ← 📲 התקן":"✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",7000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});
+   return;}
+ await restoreCfg();
+ if(CFG.repo&&CFG.token)saveCfgEverywhere(CFG);
+ const h=(location.hash.match(/^#(def|tailor|hist)$/)||[])[1]; go(CFG.repo&&CFG.token?(h||"home"):"set");  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
+})();
 </script>
 </body>
 </html>
