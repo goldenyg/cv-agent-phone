@@ -12,14 +12,83 @@
   "background_color": "#1f3a5f",
   "theme_color": "#1f3a5f",
   "icons": [
-    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-    {"src": "icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
-    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    {"name": "קו\"ח ברירת מחדל", "short_name": "ברירת מחדל", "url": "./#def", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
-    {"name": "קו\"ח מותאם למשרה", "short_name": "מותאם למשרה", "url": "./#tailor", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]},
-    {"name": "יומן", "url": "./#hist", "icons": [{"src": "icon-192.png", "sizes": "192x192"}]}
-  ]
+    {
+      "name": "קו\"ח ברירת מחדל",
+      "short_name": "ברירת מחדל",
+      "url": "./#def",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "קו\"ח מותאם למשרה",
+      "short_name": "מותאם למשרה",
+      "url": "./#tailor",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "יומן",
+      "url": "./#hist",
+      "icons": [
+        {
+          "src": "icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "AutoMail - מייל ומשימות",
+      "short_name": "AutoMail",
+      "url": "./#mail",
+      "icons": [
+        {
+          "src": "am-icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
 }

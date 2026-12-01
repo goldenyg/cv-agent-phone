@@ -24,6 +24,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
 input,textarea,select{width:100%;font:inherit;color:var(--fg);background:var(--inp);border:1px solid var(--line);border-radius:10px;padding:10px}
 textarea{min-height:90px;resize:vertical}
 .row{display:flex;gap:8px}.row>*{flex:1}
+.card.bad{border-color:var(--bad);color:var(--bad)}.card.warn{border-color:var(--warn);color:var(--warn)}
 .b{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 14px;background:var(--pri);color:#fff;min-height:46px}
 .b.alt{background:var(--chip);color:var(--fg)}.b.ok{background:#16a34a}.b.wa{background:#25d366;color:#05301a}.b:disabled{opacity:.5}
 .b.w{width:100%;margin-top:10px}
@@ -48,7 +49,8 @@ nav button b{display:block;font-size:22px}nav button.on{color:var(--pri2)}
 <body>
 <header><button id="back" onclick="go('home')" title="חזרה" style="display:none">→</button><h1 id="ttl">CV Agent</h1><span id="net" class="mut" style="color:#fff"></span><button onclick="theme()" title="מצב כהה / בהיר">🌓</button></header>
 <main id="m"></main>
-<nav><button data-v="home" onclick="go('home')"><b>🏠</b>בית</button><button data-v="hist" onclick="go('hist')"><b>🕘</b>יומן</button><button data-v="set" onclick="go('set')"><b>⚙</b>הגדרות</button></nav>
+<nav><button data-v="home" onclick="go('home')"><b>🏠</b>בית</button><button data-v="hist" onclick="go('hist')"><b>🕘</b>יומן</button><button data-v="mail" onclick="go('mail')"><b>📧</b>מייל</button><button data-v="set" onclick="go('set')"><b>⚙</b>הגדרות</button><button data-v="about" onclick="go('about')"><b>ℹ</b>אודות</button></nav>
+<div id="upd" style="display:none;position:sticky;top:52px;z-index:4;background:#1d4ed8;color:#fff;padding:10px 12px;font-size:14px;line-height:1.5"></div>
 <div id="toast"></div>
 <script>
 "use strict";
@@ -58,6 +60,8 @@ const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
+const APP_VER="1.10.24 (build 20261201-c)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: אוטומטי (לפי הטלפון) / כהה / בהיר */
 function applyTheme(){const t=LS.get("theme","auto"), dark=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",dark);}
@@ -96,8 +100,8 @@ addEventListener("online",()=>{netState();flush();});addEventListener("offline",
 const newId=()=>new Date().toISOString().replace(/[-:]/g,"").replace(/\..*/,"").replace("T","-")+"-"+Math.random().toString(36).slice(2,6);
 /* ---------- ניווט */
 function go(v,arg){VIEW=v;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));$("#back").style.display=v==="home"?"none":"";scrollTo(0,0);
-  if(!CFG.repo||!CFG.token){if(v!=="set"){v="set";VIEW=v;}}
-  ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist}[v]||home)(arg);}
+  if(!CFG.repo||!CFG.token){if(v!=="set"&&v!=="about"&&v!=="install"){v="set";VIEW=v;}}
+  ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist,about:viewAbout,install:viewInstall,mail:viewMail}[v]||home)(arg);}
 function home(){
   $("#ttl").textContent="CV Agent";
   const nm=PACK&&PACK.profiles?(PACK.profiles.he||PACK.profiles.en||{}).name:"";
@@ -106,26 +110,97 @@ function home(){
   <button class="big" onclick="go('def')"><span class="i">📄</span><span>שליחת קו"ח ברירת מחדל<small>הקובץ המאושר שלך (עברית / אנגלית) - מיידי, גם בלי רשת אם כבר הורד</small></span></button>
   <button class="big" onclick="go('tailor')"><span class="i">✨</span><span>קו"ח מותאם למשרה<small>מדביקים תיאור משרה / קישור. נוצר בענן עם כל הבדיקות המחמירות (~3 דקות)</small></span></button>
   ${pend.length?`<div class="card"><b>בתהליך</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||"משרה")} <span class="mut">${esc(p.kind==="edit"?"(בדיקת עריכה)":"")}</span></span><button class="b alt" onclick="go('res','${p.id}')">פתח</button></div>`).join("")}</div>`:""}
-  ${INSTALL_EVT?`<button class="b ok w" onclick="installApp()">📲 התקן כאפליקציה (אייקון במסך הבית)</button>`:STANDALONE?"":`<p class="mut">📲 לאייקון במסך הבית: בתפריט ⋮ של Chrome > "הוספה למסך הבית" > "התקנה".</p>`}
+  ${STANDALONE?"":`<button class="b ok w" onclick="installApp()">📲 התקן כאפליקציה (אייקון במסך הבית)</button>`}
   <p class="mut">הכל נרשם ביומן המשרות במחשב (מתעדכן כשהמחשב פועל). מצב כהה: 🌓 למעלה.</p>`;
 }
 /* ---------- הגדרות */
 function viewSet(){
   $("#ttl").textContent="הגדרות";
   const hashRepo=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"";
-  M.innerHTML=`<div class="card"><b>חיבור לענן הפרטי שלך</b>
-  <p class="mut">את שני הערכים מקבלים במחשב: CV Agent > הגדרות החיפוש > 📱 אפליקציית טלפון.</p>
+  const conn=!!(CFG.repo&&CFG.token);
+  M.innerHTML=`<div class="card"><b>🔗 חיבור לענן הפרטי שלך</b> ${conn?`<span class="ok">✓ מחובר (<span class="ltr">${esc(CFG.repo)}</span>)</span>`:`<span class="warn">לא מחובר</span>`}
+  <p class="mut">${conn?"להחלפת חיבור (טוקן חדש / מחשב אחר) - אותן אפשרויות:":"פעם אחת. במחשב: CV Agent ← 📱 התקנה בטלפון. ואז כאן אחת מהדרכים:"}</p>
+  <button class="b w" onclick="scanQR()">📷 סרוק קוד חיבור מהמחשב</button>
+  <button class="b alt w" onclick="pasteLink()">📋 הדבק קישור חיבור (מהלוח)</button>
+  <div id="scan"></div>
+  <label>או הדבק כאן את קישור החיבור (מטלגרם / מייל)</label><textarea id="slink" class="ltr" style="min-height:60px" placeholder="https://...github.io/cv-agent-phone/#repo=...&t=..."></textarea>
+  <button class="b alt w" onclick="connectFrom($('#slink').value)">התחבר</button>
+  <details ${conn?"":""}><summary>ידנית: מאגר + טוקן</summary>
   <label>מאגר (owner/name)</label><input id="srepo" class="ltr" placeholder="username/cv-agent-cloud" value="${esc(CFG.repo||hashRepo)}">
   <label>טוקן GitHub (נשמר רק בטלפון הזה)</label><input id="stok" class="ltr" type="password" placeholder="github_pat_..." value="${esc(CFG.token)}">
-  <button class="b w" onclick="saveSet()">שמור ובדוק חיבור</button><div id="sres" class="mut" style="margin-top:8px"></div></div>
+  <button class="b w" onclick="saveSet()">שמור ובדוק חיבור</button></details><div id="sres" class="mut" style="margin-top:8px"></div></div>
   <div class="card"><b>תבנית הודעה (קו"ח ברירת מחדל)</b><p class="mut">{שם} = שם איש הקשר, {משרה}, {חברה}. בלי טענות על ניסיון - רק פנייה (הנוסח המותאם נבדק בענן).</p>
   <label>עברית</label><textarea id="tmhe">${esc(tmpl("he"))}</textarea><label>English</label><textarea id="tmen" class="ltr">${esc(tmpl("en"))}</textarea>
   <button class="b alt w" onclick="LS.set('tm',{he:$('#tmhe').value,en:$('#tmen').value});toast('נשמר')">שמור תבניות</button></div>
   <div class="card"><b>תצוגה</b><div class="chips" style="margin-top:8px">${["auto","dark","light"].map(t=>`<button class="chip ${LS.get("theme","auto")===t?"on":""}" onclick="LS.set('theme','${t}');applyTheme();viewSet()">${{auto:"אוטומטי",dark:"כהה",light:"בהיר"}[t]}</button>`).join("")}</div></div>
-  ${aboutHtml()}
   <div class="card"><button class="b alt w" onclick="refreshPack(true)">🔄 רענן נתונים מהמחשב (קו"ח ברירת מחדל)</button>
-  <p class="mut">עודכן: ${esc(PACK&&PACK.updated||"-")} · גרסה ${esc(PACK&&PACK.app_version||"-")}</p></div>`;
+  <p class="mut">עודכן: ${esc(PACK&&PACK.updated||"-")} · אפליקציה ${esc(VER)} · <a href="#" onclick="go('about');return false">ℹ אודות ועדכונים</a></p></div>`;
 }
+/* ---------- 1.10.23: חיבור בתוך האפליקציה - סריקת QR מהמחשב / הדבקת קישור (האייקון במסך הבית נפתח בלי #repo=&t=) */
+function parseConn(text){text=String(text||"").trim(); if(!text)return null;
+  const repo=(text.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"", tok=(text.match(/[#&?]t=([\w-]+)/)||[])[1]||(text.match(/^(github_pat_[\w]+|gh[pousr]_[\w]+)$/)||[])[1]||"";
+  return tok?{repo:repo||CFG.repo||($("#srepo")||{}).value||"",token:tok}:null;}
+async function connectFrom(text){const c=parseConn(text), out=$("#sres");
+  if(!c){toast("לא נמצא קישור חיבור (צריך להכיל #repo=...&t=...)",6000);return;}
+  if(!c.repo){toast("חסר שם המאגר - הדבק את הקישור המלא",6000);return;}
+  const old=CFG; CFG=c; if(out)out.innerHTML=`<span class="spin"></span> מתחבר...`;
+  try{await gh(""); await saveCfgEverywhere(CFG); await refreshPack(false); if(out)out.innerHTML=`<span class="ok">✓ מחובר</span>`; toast("✓ מחובר לענן שלך",4000); flush(); checkVersion(true); go(LS.get("shared",null)?"tailor":"home");}
+  catch(e){CFG=old; if(out)out.innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`; toast("✗ "+e.message,6000);}}
+async function pasteLink(){try{const t=await navigator.clipboard.readText(); if(!parseConn(t)){toast("בלוח אין קישור חיבור. העתק את הקישור מההודעה ונסה שוב, או הדבק בתיבה למטה",6000);return;} await connectFrom(t);}
+  catch(e){toast("אין גישה ללוח - הדבק ידנית בתיבה למטה (לחיצה ארוכה ← הדבק)",6000); const s=$("#slink"); if(s)s.focus();}}
+let SCAN=null;
+async function scanQR(){const box=$("#scan"); if(!box)return;
+  if(!("BarcodeDetector" in window)||!navigator.mediaDevices){box.innerHTML=`<p class="warn">הדפדפן הזה לא סורק קודים. במקום: פתח את <b>מצלמת הטלפון</b> וכוון לקוד במחשב - הקישור ייפתח ויתחבר.</p>`;return;}
+  let det; try{det=new BarcodeDetector({formats:["qr_code"]});}catch(e){box.innerHTML=`<p class="warn">סריקה לא נתמכת כאן - השתמש במצלמת הטלפון.</p>`;return;}
+  box.innerHTML=`<video id="scv" playsinline muted style="width:100%;border-radius:12px;background:#000;margin-top:8px"></video><button class="b alt w" onclick="stopScan()">ביטול</button><p class="mut">כוון לקוד QR במסך המחשב (📱 התקנה בטלפון ← הצג קוד QR)</p>`;
+  try{SCAN=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});}catch(e){box.innerHTML=`<p class="bad">אין גישה למצלמה (${esc(e.message)}). אשר הרשאת מצלמה, או השתמש במצלמת הטלפון.</p>`;return;}
+  const v=$("#scv"); v.srcObject=SCAN; await v.play().catch(()=>{});
+  const tick=async()=>{if(!SCAN)return; try{const r=await det.detect(v); const hit=r.find(x=>parseConn(x.rawValue)); if(hit){stopScan(); return connectFrom(hit.rawValue);}}catch(e){} setTimeout(tick,350);};
+  tick();}
+function stopScan(){if(SCAN){SCAN.getTracks().forEach(t=>t.stop()); SCAN=null;} const b=$("#scan"); if(b)b.innerHTML="";}
+function connLink(){return CFG.repo&&CFG.token?`${location.origin}${location.pathname}#repo=${CFG.repo}&t=${CFG.token}`:"";}
+/* ---------- 1.10.23: אודות - גרסה, חיבור, התקנה ועדכון */
+async function viewAbout(){
+  $("#ttl").textContent="אודות";
+  let sw="לא פעיל"; try{const r=await navigator.serviceWorker.getRegistration(); if(r)sw=r.active?"פעיל":"נטען";}catch(e){}
+  let per="?"; try{per=navigator.storage&&navigator.storage.persisted?((await navigator.storage.persisted())?"קבוע ✓":"רגיל (עלול להימחק)"):"?";}catch(e){}
+  const V=LS.get("vercheck",{});
+  M.innerHTML=`<div class="card"><b style="font-size:18px">CV Agent - טלפון</b>
+  <table class="mut" style="width:100%;margin-top:8px;font-size:14px">
+   <tr><td>גרסת האפליקציה (אצלך)</td><td class="ltr"><b>${esc(VER)}</b></td></tr>
+   <tr><td>גרסה באתר (GitHub Pages)</td><td class="ltr">${esc(V.deployed||"-")}</td></tr>
+   <tr><td>גרסת המחשב / הענן</td><td class="ltr">${esc((PACK&&PACK.app_version)||"-")}</td></tr>
+   <tr><td>נבדק לאחרונה</td><td>${esc(V.at?new Date(V.at).toLocaleString("he-IL"):"-")}</td></tr>
+   <tr><td>נתוני קו"ח מהמחשב</td><td>${esc((PACK&&PACK.updated||"-").replace("T"," "))}</td></tr>
+   <tr><td>חיבור</td><td class="ltr">${CFG.repo?esc(CFG.repo)+" ✓":"<span class='bad'>לא מחובר</span>"}</td></tr>
+   <tr><td>מותקנת כאפליקציה</td><td>${STANDALONE?"כן ✓":"לא (נפתחה בדפדפן)"}</td></tr>
+   <tr><td>עבודה בלי רשת</td><td>${esc(sw)}</td></tr><tr><td>אחסון</td><td>${esc(per)}</td></tr></table>
+  <button class="b w" onclick="checkVersion(true,true)">🔄 בדוק עדכונים עכשיו</button>
+  <button class="b alt w" onclick="go('install')">📲 התקנה / עדכון כאפליקציה - הוראות</button></div>
+  ${aboutHtml()}`;
+}
+/* ---------- 1.10.23: בדיקת גרסה בכל פתיחה: האפליקציה אצלך מול האתר ומול המחשב (הענן) */
+async function checkVersion(show,verbose){
+  if(!navigator.onLine){if(verbose)toast("אין רשת - נבדוק בפתיחה הבאה");return;}
+  let dep=""; try{const r=await fetch("version.json?ts="+Date.now(),{cache:"no-store"}); if(r.ok)dep=((await r.json())||{}).version||"";}catch(e){}
+  if(CFG.repo&&CFG.token){try{await refreshPack(false);}catch(e){}}
+  const cloud=(PACK&&PACK.app_version)||"";
+  LS.set("vercheck",{deployed:dep,cloud,at:Date.now()});
+  if(VIEW==="about")viewAbout();
+  if(!VER_OK){if(verbose)toast("גרסת פיתוח - אין בדיקת עדכונים");return;}
+  const skip=sessionStorage.getItem("cvp_later")||"";
+  let msg="", act=true;
+  if(dep&&dep!==APP_VER)msg=`🆕 גרסה חדשה של האפליקציה זמינה: <b class="ltr">${esc(dep)}</b> (אצלך: <span class="ltr">${esc(APP_VER)}</span>).`;
+  else if(cloud&&cloud!==APP_VER){msg=`⚠ המחשב/הענן בגרסה <b class="ltr">${esc(cloud)}</b> והאפליקציה בגרסה <span class="ltr">${esc(APP_VER)}</span>. `+(dep===APP_VER?"העדכון לטלפון יעלה אוטומטית כשהמחשב פועל (או במחשב: 📱 ← 🔄 עדכן). אפשר לנסות שוב:":""); act=true;}
+  if(!msg){$("#upd").style.display="none"; if(verbose)toast(`✓ מעודכנת (${APP_VER})`);return;}
+  if(!verbose&&skip===(dep||cloud))return;  /* "אחר כך" - עד הפתיחה הבאה */
+  const u=$("#upd"); u.innerHTML=`${msg}<div style="display:flex;gap:8px;margin-top:6px">${act?`<button class="b" style="background:#fff;color:#1d4ed8;min-height:38px;padding:6px 12px" onclick="updateNow()">עדכן עכשיו</button>`:""}<button class="b" style="background:transparent;border:1px solid #fff;min-height:38px;padding:6px 12px" onclick="sessionStorage.setItem('cvp_later','${esc(dep||cloud)}');$('#upd').style.display='none'">אחר כך</button></div>`;
+  u.style.display="block";
+}
+async function updateNow(){$("#upd").innerHTML=`<span class="spin"></span> מעדכן...`;
+  try{const r=await navigator.serviceWorker.getRegistration(); if(r){await r.update(); if(r.waiting)r.waiting.postMessage("skipWaiting");}}catch(e){}
+  try{const ks=await caches.keys(); await Promise.all(ks.filter(k=>k.startsWith("cvp-shell")).map(k=>caches.delete(k)));}catch(e){}
+  location.replace(location.pathname+"?u="+Date.now());}
 function aboutHtml(){const a=PACK&&PACK.about; if(!a)return ""; const p=(a.he&&a.he.name)?a.he:(a.en||{}), lt=p===a.en?' dir="ltr" style="text-align:left"':"";
   return `<details class="card"><summary>ℹ אודות</summary>${p.name?`<div${lt}><b style="font-size:18px">${esc(p.name)}</b>${p.headline?`<div><b>${esc(p.headline)}</b></div>`:""}${p.about?`<div class="mut">${esc(p.about)}</div>`:""}
    ${(p.links||[]).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||l.url)}</a>`).join(" · ")}</div>`:""}
@@ -219,7 +294,13 @@ function viewTailor(){
   <label class="mut"><input type="checkbox" id="jcl" style="width:auto"> גם מכתב מקדים</label>
   <button class="b w" onclick="tailor()">✨ צור (בענן, עם כל הבדיקות)</button>
   <p class="mut">אותו תהליך כמו במחשב: רק עובדות מהקו"ח המאושר (Fact Bank), שופט נאמנות, השלמות וציון ATS. אפשר לסגור את האפליקציה - התוצאה תחכה כאן.</p></div>`;
+  const sh=LS.get("shared",null); if(sh){LS.set("shared",null); $("#jt").value=sh.text||""; $("#ju").value=sh.url||""; toast("📤 המשרה ששיתפת הודבקה - בדוק ולחץ ✨ צור",5000);}
 }
+/* 1.10.24: שיתוף משרה מלינקדאין / ווטסאפ / Chrome (תפריט "שתף" > CV Agent) - נפתח ישר ב"קו"ח מותאם למשרה" */
+function takeShare(){const q=new URLSearchParams(location.search); if(!q.has("text")&&!q.has("url")&&!q.has("title"))return false;
+  let text=[q.get("title"),q.get("text")].filter(Boolean).join("\n").trim(), url=(q.get("url")||"").trim();
+  if(!url){const m=text.match(/https?:\/\/\S+/); if(m&&text.replace(m[0],"").trim().length<80){url=m[0]; text=text.replace(m[0],"").trim();}}
+  LS.set("shared",{text,url}); history.replaceState(null,"",location.pathname+location.hash); return true;}
 async function tailor(){
   const t=$("#jt").value.trim(), u=$("#ju").value.trim();
   if(!t&&!u){toast("הדבק תיאור משרה או קישור");return;}
@@ -294,6 +375,44 @@ function checkEdits(){
   if(r.email)ed.email={text:v("email"),subject:($("#esub")||{}).value||r.email.subject};
   submit({id:newId(),kind:"edit",base:r.id,edits:ed},{title:(r.job.title||"")+" (עריכה)"});
 }
+/* ---------- 1.10.24: 📧 AutoMail באותה אפליקציה (הענן של AutoMail ב-Google Apps Script; פרטי החיבור מגיעים מהמחשב בחבילה הפרטית) */
+async function amCall(acc,action,params){
+  const r=await fetch(acc.url,{method:"POST",body:JSON.stringify({key:acc.key,action:"m",params:{action,params:params||{}}})});
+  let j; try{j=await r.json();}catch(e){throw new Error("הענן של AutoMail לא ענה כמצופה (צריך אישור מחדש במחשב?)");}
+  if(!j.ok)throw new Error(/פעולה לא מוכרת/.test(j.error||"")?"הענן של AutoMail בגרסה ישנה - עדכן אותו מהמחשב (AutoMail ← ענן ← עדכן, או קובץ ההתקנה)":(j.error||"שגיאה"));
+  return j.data;}
+let AMI=0;
+async function viewMail(){
+  $("#ttl").textContent="מייל (AutoMail)";
+  const accs=(PACK&&PACK.automail)||[];
+  if(!accs.length){M.innerHTML=`<div class="card"><b>📧 AutoMail</b><p class="mut">עוד לא מחובר. במחשב: AutoMail ← לשונית "ענן" ← התקנה ואישור, ואז CV Agent ← 📱 התקנה בטלפון ← 🔄 עדכן (או קובץ ההתקנה האחד). ואז כאן: ⚙ ← 🔄 רענן נתונים מהמחשב.</p>
+   <button class="b alt w" onclick="refreshPack(false).then(()=>viewMail()).catch(e=>toast('✗ '+e.message))">🔄 בדוק שוב</button></div>`;return;}
+  if(AMI>=accs.length)AMI=0; const acc=accs[AMI];
+  M.innerHTML=`${accs.length>1?`<div class="chips" style="margin-bottom:10px">${accs.map((a,i)=>`<button class="chip ${i===AMI?"on":""}" onclick="AMI=${i};viewMail()">${esc(a.email)}</button>`).join("")}</div>`:`<p class="mut ltr">${esc(acc.email)}</p>`}<div id="amv"><div class="card"><span class="spin"></span> טוען...</div></div>`;
+  let D; try{D=await amCall(acc,"overview");}catch(e){$("#amv").innerHTML=`<div class="card"><b class="bad">✗ ${esc(e.message)}</b></div>`;return;}
+  if(VIEW!=="mail")return;
+  const s=D.status||{}, d=D.desktop||{}, h=d.health||{}, sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0), td=((D.stats||[]).slice(-1)[0]||{}).stats||{};
+  const st=h.storage||{}, pct=st.pct;
+  $("#amv").innerHTML=`${(h.problems||[]).map(p=>`<div class="card bad">✖ ${esc(p)}</div>`).join("")}${(h.warnings||[]).map(p=>`<div class="card warn">⚠ ${esc(p)}</div>`).join("")}
+   ${s.lastError?`<div class="card bad">שגיאה אחרונה בענן: ${esc(s.lastError)}</div>`:""}
+   <div class="card"><div class="row"><div><div class="mut">ענן</div><b>${s.active?"🟢 פעיל":"⏸ מושהה"}</b></div><div><div class="mut">נמחקו היום</div><b>${sum(td.trashed)}</b></div><div><div class="mut">משימות</div><b>${s.openTasks==null?"-":s.openTasks}</b></div></div>
+   ${pct!=null?`<div class="mut" style="margin-top:8px">אחסון ${pct}% · ${((st.usage||0)/1073741824).toFixed(1)}/${((st.limit||0)/1073741824).toFixed(0)}GB</div><div style="height:10px;background:var(--line);border-radius:9px;overflow:hidden"><div style="height:100%;width:${Math.min(pct,100)}%;background:${pct>=90?"var(--bad)":"var(--ok)"}"></div></div>`:""}</div>
+   <div class="card"><b>📅 7 הימים הקרובים</b>${(D.events||[]).map(e=>`<div class="hist"><span>${esc(e.title)}</span><span class="mut">${new Date(e.start).toLocaleString("he-IL",{weekday:"short",day:"numeric",month:"numeric",hour:e.allDay?undefined:"2-digit",minute:e.allDay?undefined:"2-digit"})}</span></div>`).join("")||`<p class="mut">אין</p>`}</div>
+   <div class="card"><b>➕ משימה / תזכורת</b><label>מה צריך לעשות?</label><input id="amt"><div class="row"><div><label>תאריך יעד</label><input id="amd" type="date"></div><div><label>⏰ תזכורת</label><input id="amr" type="datetime-local"></div></div>
+   <button class="b w" onclick="amTask()">הוסף</button><div id="amtl" class="mut" style="margin-top:8px">טוען משימות...</div></div>
+   <div class="card"><b>▶ הפעלות</b><button class="b w" onclick="amAct('run','להפעיל ניקוי בענן עכשיו? (לאשפה, אפשר לשחזר 30 יום)')">▶ ניקוי בענן עכשיו</button>
+   <button class="b alt w" onclick="amAct('preview')">🔍 ריצת ניסיון</button><button class="b alt w" onclick="amAct('summary')">📧 סיכום עכשיו</button>
+   <button class="b alt w" onclick="amAct('${s.active?"pause":"resume"}','${s.active?"להשהות את הענן?":""}')">${s.active?"⏸ השהה את הענן":"▶ הפעל את הענן מחדש"}</button>
+   <p class="mut">ענן ${esc(s.version||"")}${d.appVersion?` · מחשב ${esc(d.appVersion)}`:""}</p></div>`;
+  amTasks();
+}
+async function amTasks(){const acc=PACK.automail[AMI]; try{const t=await amCall(acc,"tasks"); const el=$("#amtl"); if(!el)return;
+  el.innerHTML=(t.tasks||[]).map(x=>`<div class="hist"><label style="margin:0;display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" style="width:auto" onchange="amDone('${esc(x.list)}','${esc(x.id)}')"> ${esc(x.title)}</label><span class="mut">${esc(x.due||"")}</span></div>`).join("")||"אין משימות פתוחות";}
+  catch(e){const el=$("#amtl"); if(el)el.textContent="✗ "+e.message;}}
+async function amTask(){const title=$("#amt").value.trim(); if(!title){toast("כתוב משימה");return;}
+  try{await amCall(PACK.automail[AMI],"taskAdd",{title,due:$("#amd").value,remindAt:$("#amr").value}); toast("✓ נוספה"); $("#amt").value=""; amTasks();}catch(e){toast("✗ "+e.message,6000);}}
+async function amDone(list,id){try{await amCall(PACK.automail[AMI],"taskDone",{list,id}); toast("✓ בוצע"); amTasks();}catch(e){toast("✗ "+e.message);}}
+async function amAct(a,q){if(q&&!confirm(q))return; try{await amCall(PACK.automail[AMI],a); toast({run:"הניקוי יתחיל בעוד רגע",preview:"ריצת ניסיון תתחיל בעוד רגע",summary:"הסיכום יישלח בעוד רגע"}[a]||"✓ בוצע"); setTimeout(viewMail,3500);}catch(e){toast("✗ "+e.message,6000);}}
 /* ---------- יומן (בטלפון) */
 function viewHist(){
   $("#ttl").textContent="יומן";
@@ -310,7 +429,34 @@ function viewHistF(){const q=($("#hq").value||"").toLowerCase(), h=LS.get("hist"
 let INSTALL_EVT=null; const STANDALONE=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 addEventListener("beforeinstallprompt",e=>{e.preventDefault(); INSTALL_EVT=e; if(VIEW==="home")home();});
 addEventListener("appinstalled",()=>{INSTALL_EVT=null; toast("✓ הותקן - האייקון במסך הבית"); if(VIEW==="home")home();});
-async function installApp(){if(!INSTALL_EVT)return; INSTALL_EVT.prompt(); try{await INSTALL_EVT.userChoice;}catch(e){} INSTALL_EVT=null; if(VIEW==="home")home();}
+async function installApp(){if(!INSTALL_EVT)return go("install"); INSTALL_EVT.prompt(); let ch=null; try{ch=await INSTALL_EVT.userChoice;}catch(e){} INSTALL_EVT=null;
+  if(ch&&ch.outcome==="dismissed")go("install"); else if(VIEW==="home")home();}
+/* 1.10.23: הוראות התקנה / עדכון לפי הדפדפן (כש-Chrome לא מציע התקנה אוטומטית, או בדפדפן אחר) */
+function browserKind(){const u=navigator.userAgent||"";
+  if(INAPP)return "inapp"; if(/iPhone|iPad|iPod/i.test(u))return "ios"; if(/SamsungBrowser/i.test(u))return "samsung";
+  if(/HeyTap|OPR|Opera|MiuiBrowser|XiaoMi|Firefox|FxiOS|UCBrowser|EdgA|YaBrowser|HuaweiBrowser|VivoBrowser|OppoBrowser/i.test(u))return "other";
+  if(/Android/i.test(u)&&/Chrome\//.test(u))return "chrome"; return "desktop";}
+function viewInstall(){
+  $("#ttl").textContent="התקנה ועדכון";
+  const k=browserKind(), link=connLink(), chromeIntent=`intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;end`;
+  const copy=link?`<button class="b alt w" onclick="navigator.clipboard.writeText(connLink()).then(()=>toast('הקישור עם החיבור הועתק - בדפדפן החדש: ⚙ ← 📋 הדבק קישור חיבור',6000)).catch(()=>toast('לא הועתק'))">📋 העתק קישור עם החיבור (כדי שהחיבור יעבור)</button>`:"";
+  const steps={
+   chrome:`<ol><li>${INSTALL_EVT?`<button class="b ok" onclick="installApp()">📲 התקן עכשיו</button>`:`בתפריט <b>⋮</b> (למעלה משמאל/ימין) ← <b>"התקנת אפליקציה"</b> או <b>"הוספה למסך הבית"</b> ← <b>"התקנה"</b>.`}</li>
+     <li>אם מופיע רק "צור קיצור דרך" / "יצירת קיצור דרך" - בחר <b>"התקנה"</b> אם קיים; אחרת סגור את הכרטיסייה, פתח שוב את הקישור, חכה 30 שניות ונסה שוב.</li>
+     <li>אם כתוב "האפליקציה כבר מותקנת" / "פתיחה באפליקציה" - האייקון כבר במסך הבית (חפש "CV Agent" במגירת האפליקציות).</li></ol>`,
+   samsung:`<ol><li>בתפריט <b>☰</b> (למטה) ← <b>"הוסף דף ל..."</b> ← <b>"מסך הבית"</b>.</li><li>מומלץ: Chrome (ההתקנה שם מלאה יותר) - <a href="${esc(chromeIntent)}">פתח ב-Chrome</a></li></ol>`,
+   other:`<p>הדפדפן הזה לא תומך היטב בהתקנה. <b>פתח ב-Chrome</b>:</p><ol><li>${copy||""}</li><li><a class="b w" href="${esc(chromeIntent)}">🌐 פתח ב-Chrome</a></li><li>ב-Chrome: ⚙ ← 📋 הדבק קישור חיבור, ואז ⋮ ← "התקנת אפליקציה".</li></ol>`,
+   inapp:`<p>אתה בתוך הדפדפן של טלגרם / אפליקציה אחרת - משם אי אפשר להתקין, והחיבור לא נשמר.</p><ol><li>⋮ למעלה ← <b>"פתח ב-Chrome"</b> (או "Open in browser") - החיבור עובר איתו.</li><li>ב-Chrome: ⋮ ← <b>"התקנת אפליקציה"</b>.</li></ol>`,
+   ios:`<ol><li>ב-<b>Safari</b> (לא בתוך אפליקציה אחרת): כפתור השיתוף <b>⬆</b> ← <b>"הוסף למסך הבית"</b> ← "הוסף".</li><li>באייפון החיבור נשמר בנפרד לאייקון: אחרי ההתקנה פתח מהאייקון ← ⚙ ← 📷 סרוק / 📋 הדבק קישור חיבור.</li></ol>`,
+   desktop:`<p>במחשב: בשורת הכתובת של Chrome/Edge - סמל ההתקנה (מסך עם חץ) ← "התקנה".</p>`};
+  M.innerHTML=`<div class="card"><b>📲 התקנה כאפליקציה</b> ${STANDALONE?`<span class="ok">✓ מותקנת ופתוחה כאפליקציה</span>`:""}
+   ${STANDALONE?`<p class="mut">הכול בסדר. מכאן רק עדכונים (למטה).</p>`:steps[k]}
+   ${!STANDALONE&&k!=="other"?copy:""}
+   <p class="mut">אחרי ההתקנה פותחים מהאייקון. אם האייקון נפתח ומבקש שוב חיבור: ⚙ ← 📷 סרוק קוד חיבור (במחשב: 📱 התקנה בטלפון ← הצג קוד QR), או 📋 הדבק קישור.</p></div>
+  <div class="card"><b>🔄 עדכון</b><p class="mut">בכל פתיחה האפליקציה בודקת אם יש גרסה חדשה ומציעה "עדכן עכשיו" / "אחר כך". גרסה חדשה עולה אוטומטית מהמחשב אחרי שהוא מתעדכן (כשהוא פועל).</p>
+   <button class="b w" onclick="checkVersion(true,true)">🔄 בדוק עדכונים עכשיו</button><button class="b alt w" onclick="updateNow()">⟳ טען מחדש את הגרסה האחרונה</button>
+   <p class="mut">אצלך: <span class="ltr">${esc(VER)}</span> · במחשב: <span class="ltr">${esc((PACK&&PACK.app_version)||"-")}</span></p></div>`;
+}
 /* ---------- הפעלה */
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 netState(); flush();
@@ -333,13 +479,17 @@ function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
   document.body.prepend(d);}
 (async()=>{
  inappBanner();
+ if(/[?&]u=\d+/.test(location.search))history.replaceState(null,"",location.pathname+location.hash);  /* אחרי "עדכן עכשיו" */
+ setTimeout(()=>checkVersion(true),1500);  /* 1.10.23: בדיקת גרסה בכל פתיחה */
+ document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){const v=LS.get("vercheck",{}); if(Date.now()-(v.at||0)>3600e3)checkVersion(true);}});
  const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
  if(hr&&ht){CFG={repo:hr,token:ht}; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
    refreshPack(false).then(()=>{toast(INAPP?"✓ מחובר. עכשיו: ⋮ ← פתח ב-Chrome ← 📲 התקן":"✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",7000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});
    return;}
  await restoreCfg();
  if(CFG.repo&&CFG.token)saveCfgEverywhere(CFG);
- const h=(location.hash.match(/^#(def|tailor|hist)$/)||[])[1]; go(CFG.repo&&CFG.token?(h||"home"):"set");  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
+ const shared=takeShare();
+ const h=(location.hash.match(/^#(def|tailor|hist|mail)$/)||[])[1]; go(CFG.repo&&CFG.token?(shared?"tailor":(h||"home")):"set");  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
 })();
 </script>
 </body>
