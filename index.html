@@ -44,6 +44,7 @@ nav button b{display:block;font-size:22px}nav button.on{color:var(--pri2)}
 .ltr{direction:ltr;text-align:left}
 .hist{display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
 .score{font-size:28px;font-weight:700}
+.row2{display:flex;gap:8px}.row2>*{flex:1}
 </style>
 </head>
 <body>
@@ -60,7 +61,7 @@ const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.24 (build 20261201-c)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.25 (build 20261202-a)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: אוטומטי (לפי הטלפון) / כהה / בהיר */
@@ -132,10 +133,64 @@ function viewSet(){
   <div class="card"><b>תבנית הודעה (קו"ח ברירת מחדל)</b><p class="mut">{שם} = שם איש הקשר, {משרה}, {חברה}. בלי טענות על ניסיון - רק פנייה (הנוסח המותאם נבדק בענן).</p>
   <label>עברית</label><textarea id="tmhe">${esc(tmpl("he"))}</textarea><label>English</label><textarea id="tmen" class="ltr">${esc(tmpl("en"))}</textarea>
   <button class="b alt w" onclick="LS.set('tm',{he:$('#tmhe').value,en:$('#tmen').value});toast('נשמר')">שמור תבניות</button></div>
+  <div class="card" id="pushCard"><b>🔔 התראות בטלפון</b> <span id="pushSt" class="mut"></span>
+  <p class="mut">התראה קופצת (גם כשהאפליקציה סגורה) על: משרות חדשות, קו"ח שמוכן בענן, תשובות ממעסיקים ותזכורות מעקב, סיום פעולות ארוכות במחשב,
+  והודעות AutoMail (תזכורות, משימות, סיכום יומי, סריקות אחסון). בנוסף לטלגרם - לא במקומו.</p>
+  <div class="row2"><button class="b w" id="pushOn" onclick="pushEnable()">הפעל התראות</button><button class="b alt w" onclick="pushTest()">שלח התראת בדיקה</button></div>
+  <button class="b alt w" id="pushOff" onclick="pushDisable()" style="display:none">כבה התראות בטלפון הזה</button></div>
   <div class="card"><b>תצוגה</b><div class="chips" style="margin-top:8px">${["auto","dark","light"].map(t=>`<button class="chip ${LS.get("theme","auto")===t?"on":""}" onclick="LS.set('theme','${t}');applyTheme();viewSet()">${{auto:"אוטומטי",dark:"כהה",light:"בהיר"}[t]}</button>`).join("")}</div></div>
   <div class="card"><button class="b alt w" onclick="refreshPack(true)">🔄 רענן נתונים מהמחשב (קו"ח ברירת מחדל)</button>
   <p class="mut">עודכן: ${esc(PACK&&PACK.updated||"-")} · אפליקציה ${esc(VER)} · <a href="#" onclick="go('about');return false">ℹ אודות ועדכונים</a></p></div>`;
+  pushState();
 }
+/* ---------- 1.10.25: התראות (Web Push). המנוי נשמר במאגר הפרטי (push/subs) - משם המחשב והענן שולחים;
+   ונרשם גם בענן של AutoMail (pushSub) - משם מגיעות התזכורות והסיכומים. */
+const PUSH_OK=("serviceWorker" in navigator)&&("PushManager" in window)&&("Notification" in window);
+const u8=s=>{s=String(s||"").replace(/-/g,"+").replace(/_/g,"/");s+="===".slice((s.length+3)%4);return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
+function devId(){let d=LS.get("dev","");if(!d){d=Math.random().toString(36).slice(2,10);LS.set("dev",d);}return d;}
+async function swCfg(k,v){try{await (await caches.open("cvp-cfg")).put("https://cvp.local/cfg/"+k,new Response(JSON.stringify(v)));}catch(e){}}
+async function pushState(){
+  const el=$("#pushSt"); if(!el)return;
+  if(!PUSH_OK){el.innerHTML=`<span class="warn">הדפדפן הזה לא תומך (באייפון: רק אחרי "הוסף למסך הבית", iOS 16.4+)</span>`;$("#pushOn").disabled=true;return;}
+  const reg=await navigator.serviceWorker.ready, sub=await reg.pushManager.getSubscription();
+  const on=!!sub&&Notification.permission==="granted";
+  el.innerHTML=on?`<span class="ok">✓ פעיל</span>`:Notification.permission==="denied"?`<span class="bad">חסום - אפשר בהגדרות הטלפון ← אפליקציות ← התראות</span>`:`<span class="warn">כבוי</span>`;
+  $("#pushOn").textContent=on?"רשום מחדש":"הפעל התראות"; $("#pushOff").style.display=on?"":"none";
+}
+async function putFileSha(path,obj,msg){const cur=await gh("/contents/"+path,{ok404:true});
+  return gh("/contents/"+path,{method:"PUT",body:JSON.stringify({message:msg,content:b64(JSON.stringify(obj,null,1)),...(cur&&cur.sha?{sha:cur.sha}:{})})});}
+async function pushEnable(silent){
+  try{
+    if(!PUSH_OK)throw new Error("הדפדפן לא תומך בהתראות");
+    if(!(PACK&&PACK.push_key)){await refreshPack(false).catch(()=>{}); if(!(PACK&&PACK.push_key))throw new Error("המחשב עוד לא הכין מפתח התראות: במחשב CV Agent ← 📱 התקנה בטלפון ← 🔄 עדכן");}
+    const perm=await Notification.requestPermission(); if(perm!=="granted")throw new Error("לא ניתנה הרשאה להתראות");
+    const reg=await navigator.serviceWorker.ready; let sub=await reg.pushManager.getSubscription();
+    if(sub&&LS.get("pushKey","")!==PACK.push_key){await sub.unsubscribe().catch(()=>{});sub=null;}
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(PACK.push_key)});
+    const j=sub.toJSON(), dev=(navigator.userAgentData&&navigator.userAgentData.platform)||(/iPhone|iPad/.test(navigator.userAgent)?"iPhone":/Android/.test(navigator.userAgent)?"Android":"טלפון");
+    await putFileSha(`push/subs/${devId()}.json`,{endpoint:j.endpoint,keys:j.keys,device:dev,at:new Date().toISOString()},"push: רישום הטלפון להתראות");
+    const accs=(PACK&&PACK.automail)||[]; await swCfg("am",accs.map(a=>({url:a.url,key:a.key})));
+    let amErr=""; for(const a of accs){try{await amCall(a,"pushSub",{endpoint:j.endpoint,id:devId()});}catch(e){amErr=e.message;}}
+    LS.set("pushKey",PACK.push_key); LS.set("pushOn",true);
+    try{if(reg.periodicSync)await reg.periodicSync.register("cvp-check",{minInterval:12*3600*1000});}catch(e){}
+    if(!silent)toast("✓ התראות פעילות"+(amErr?" (AutoMail: "+amErr+")":""),6000);
+  }catch(e){if(!silent)toast("✗ "+e.message,7000);}
+  pushState();
+}
+async function pushDisable(){try{const reg=await navigator.serviceWorker.ready, sub=await reg.pushManager.getSubscription();
+  if(sub){for(const a of (PACK&&PACK.automail)||[]){amCall(a,"pushSub",{endpoint:sub.endpoint,id:devId(),remove:true}).catch(()=>{});} await sub.unsubscribe();}
+  const cur=await gh(`/contents/push/subs/${devId()}.json`,{ok404:true});
+  if(cur&&cur.sha)await gh(`/contents/push/subs/${devId()}.json`,{method:"DELETE",body:JSON.stringify({message:"push: ביטול",sha:cur.sha})});
+  LS.set("pushOn",false); toast("ההתראות כובו בטלפון הזה");}catch(e){toast("✗ "+e.message);} pushState();}
+async function pushTest(){try{const reg=await navigator.serviceWorker.ready;
+  if(Notification.permission!=="granted")throw new Error("קודם: הפעל התראות");
+  await reg.showNotification("CV Agent: בדיקת התראה ✓",{body:"כך ייראו ההתראות מהמחשב, מהענן ומ-AutoMail",icon:"icon-192.png",dir:"rtl",lang:"he",tag:"cvp-test",data:{url:"./"}});
+  const accs=(PACK&&PACK.automail)||[]; if(accs[0])amCall(accs[0],"pushTest",{}).catch(()=>{});}catch(e){toast("✗ "+e.message,6000);}}
+/* בפתיחה: אם המפתח במחשב התחלף / הדפדפן ביקש רישום מחדש - נרשמים מחדש בשקט */
+async function pushAuto(){try{if(!PUSH_OK||!LS.get("pushOn",false)||Notification.permission!=="granted"||!PACK||!PACK.push_key)return;
+  const reg=await navigator.serviceWorker.ready, sub=await reg.pushManager.getSubscription(); const r=await (await caches.open("cvp-cfg")).match("https://cvp.local/cfg/resub");
+  if(!sub||r||LS.get("pushKey","")!==PACK.push_key){await (await caches.open("cvp-cfg")).delete("https://cvp.local/cfg/resub"); await pushEnable(true);}
+  else await swCfg("am",((PACK&&PACK.automail)||[]).map(a=>({url:a.url,key:a.key})));}catch(e){}}
 /* ---------- 1.10.23: חיבור בתוך האפליקציה - סריקת QR מהמחשב / הדבקת קישור (האייקון במסך הבית נפתח בלי #repo=&t=) */
 function parseConn(text){text=String(text||"").trim(); if(!text)return null;
   const repo=(text.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"", tok=(text.match(/[#&?]t=([\w-]+)/)||[])[1]||(text.match(/^(github_pat_[\w]+|gh[pousr]_[\w]+)$/)||[])[1]||"";
@@ -481,6 +536,7 @@ function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
  inappBanner();
  if(/[?&]u=\d+/.test(location.search))history.replaceState(null,"",location.pathname+location.hash);  /* אחרי "עדכן עכשיו" */
  setTimeout(()=>checkVersion(true),1500);  /* 1.10.23: בדיקת גרסה בכל פתיחה */
+ setTimeout(pushAuto,4000);  /* 1.10.25: רישום מחדש להתראות אם צריך */
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){const v=LS.get("vercheck",{}); if(Date.now()-(v.at||0)>3600e3)checkVersion(true);}});
  const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
  if(hr&&ht){CFG={repo:hr,token:ht}; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>התקנת CV Suite - CV Agent + AutoMail + אפליקציה לטלפון</title>
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1f2433;--mut:#5b6275;--brand:#1d4ed8;--ok:#15803d;--warn:#b45309;--line:#e3e6ee}
+@media (prefers-color-scheme:dark){:root{--bg:#11141b;--card:#1a1f2a;--ink:#e8ebf2;--mut:#a3abbd;--brand:#7aa2ff;--ok:#4ade80;--warn:#fbbf24;--line:#2a3140}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,#1d4ed8,#7c3aed);color:#fff;padding:28px 18px 22px}
+header h1{margin:0 0 6px;font-size:26px}header p{margin:0;opacity:.92}
+main{max-width:860px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+h2{margin:0 0 8px;font-size:20px}h3{margin:14px 0 4px;font-size:16px}
+.mut{color:var(--mut)}.ok{color:var(--ok)}.warn{color:var(--warn)}
+.btn{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:600;margin:4px 0}
+.btn.alt{background:transparent;color:var(--brand);border:2px solid var(--brand)}
+ol li,ul li{margin:4px 0}code,.ltr{direction:ltr;unicode-bidi:embed}
+code{background:rgba(127,127,127,.15);padding:1px 5px;border-radius:5px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.tabs a{text-decoration:none;padding:8px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);background:var(--card)}
+video{width:100%;border-radius:12px;background:#000}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.tip{border-right:4px solid var(--warn);padding:6px 10px;background:rgba(180,83,9,.07);border-radius:6px}
+footer{text-align:center;padding:20px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header><h1>📦 התקנת CV Suite</h1>
+<p>CV Agent (קורות חיים מותאמים למשרה + חיפוש משרות) · AutoMail (ניהול Gmail ופינוי אחסון) · אפליקציה לטלפון</p></header>
+<main>
+<div class="tabs"><a href="#win">💻 Windows</a><a href="#first">⚙️ הגדרה ראשונה</a><a href="#android">📱 אנדרואיד</a><a href="#video">🎬 סרטון</a><a href="#faq">❓ בעיות נפוצות</a></div>
+
+<div class="card"><h2>מה צריך</h2>
+<div class="grid">
+<div><b>💻 מחשב</b><br>Windows 10 / 11 (64 ביט). לא צריך Python או תוכנות אחרות - הכל בקובץ ההתקנה. לא צריך הרשאות מנהל.</div>
+<div><b>🔑 חשבונות (חינם)</b><br>חשבון Google (Gmail) · מפתח Gemini חינמי · ל-אפליקציית הטלפון: חשבון GitHub.</div>
+<div><b>📱 טלפון</b><br>אנדרואיד עם Chrome (אייפון: חלקית - בלי התראות לפני iOS 16.4).</div>
+</div>
+<p class="mut">שום מפתח או נתון של מי ששלח לך את הקישור לא עובר אליך: כל אחד מגדיר את המפתחות והחשבונות שלו, והנתונים נשמרים במחשב שלו.</p></div>
+
+<div class="card" id="win"><h2>💻 שלב 1 - התקנה ב-Windows</h2>
+<a class="btn" id="dl" href="#">⬇️ הורד את קובץ ההתקנה (CV-Suite-Setup.exe)</a>
+<a class="btn alt" id="rel" href="#">כל הגרסאות</a>
+<ol>
+<li>פתח את הקובץ שירד (בדפדפן: ⬇️ הורדות ← CV-Suite-Setup.exe).</li>
+<li>אם מופיע <b>"Windows protected your PC"</b> (SmartScreen - כי הקובץ לא חתום בתעודה מסחרית): לחץ <b>More info</b> ← <b>Run anyway</b>.</li>
+<li>הבא ← הבא ← התקן. ההתקנה שמה את שתי התוכנות, קיצורי דרך בשולחן העבודה ובתפריט התחל, והפעלה אוטומטית עם Windows (אפשר לבטל בהתקנה).</li>
+<li>בסוף ההתקנה CV Agent נפתח בדפדפן (<span class="ltr">http://127.0.0.1:8765</span>) ו-AutoMail בחלון משלו.</li>
+</ol>
+<p class="tip">עדכון לגרסה חדשה: מורידים שוב מאותו קישור ומתקינים מעל. כל ההגדרות, הקבצים והחשבונות נשמרים.</p></div>
+
+<div class="card" id="first"><h2>⚙️ שלב 2 - הגדרה ראשונה</h2>
+<h3>CV Agent</h3>
+<ol>
+<li><b>מפתח מודל שפה (חינם):</b> היכנס ל-<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> עם חשבון Google ← <b>Create API key</b> ← העתק.
+ ב-CV Agent: <b>🔑 מפתחות API</b> ← הדבק ב-GEMINI_API_KEY ← <b>🔌 בדוק</b>.<br>
+ <span class="mut">אופציונלי, באיכות גבוהה יותר (בתשלום): מפתח Claude מ-<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.</span></li>
+<li><b>קורות החיים שלך:</b> לשונית <b>קבצים</b> ← העלה קו"ח (Word / PDF) בעברית ו/או באנגלית ← עבור על הפרופיל שחולץ ← <b>אשר</b>.</li>
+<li><b>חיפוש משרות:</b> לשונית <b>חיפוש</b> ← מילות מפתח, אזור ← 🔎. אפשר להפעיל חיפוש אוטומטי והתראות.</li>
+<li><b>קו"ח למשרה:</b> מדביקים קישור / תיאור משרה ← נוצר קו"ח מותאם (DOCX + PDF) + מכתב פנייה, עם בדיקת ATS.</li>
+</ol>
+<h3>AutoMail</h3>
+<ol>
+<li><b>➕ הוסף חשבון</b> ← נפתח חלון התחברות של Google ← בחר את חשבון ה-Gmail.</li>
+<li>אם מופיע <b>"Google hasn't verified this app"</b>: <b>Advanced</b> ← <b>Go to AutoMail (unsafe)</b> ← סמן את כל ההרשאות ← Continue.
+ <span class="mut">(האפליקציה רצה רק במחשב שלך; האזהרה מופיעה כי היא לא עברה אימות מסחרי של Google.)</span><br>
+ <span class="warn">אם מופיע "Access blocked" / "has not completed the Google verification process" - מי ששלח לך את הקישור צריך להוסיף את כתובת ה-Gmail שלך כ"משתמש בדיקה" (שתי דקות - יש לו הוראות).</span></li>
+<li>ענן (אופציונלי - ניקוי אוטומטי גם כשהמחשב כבוי): הפעל פעם אחת את המתג ב-<a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener">script.google.com/home/usersettings</a> ← <b>Google Apps Script API: On</b>, ואז ב-AutoMail: לשונית <b>ענן</b> ← התקן.</li>
+<li><b>פינוי אחסון:</b> לשונית <b>אחסון</b> ← <b>⏯️ סריקה משולבת</b> ← סמן מחשב / Drive / Gmail ← סרוק. אפשר להשהות, לעצור ולהמשיך מאותה נקודה, ולתזמן ללילה.</li>
+</ol></div>
+
+<div class="card" id="android"><h2>📱 שלב 3 - אפליקציה לטלפון (אנדרואיד)</h2>
+<ol>
+<li>פתח חשבון ב-<a href="https://github.com/signup" target="_blank" rel="noopener">github.com/signup</a> (חינם). שם יישמר "הענן הפרטי" שלך - מאגר פרטי שרק אתה רואה.</li>
+<li>צור טוקן: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> ←
+ Repository access: <b>All repositories</b> ← Permissions: <b>Administration, Contents, Actions, Pages, Secrets, Workflows = Read and write</b> ← Generate ← העתק.</li>
+<li>ב-CV Agent: <b>🔑 מפתחות API</b> ← GITHUB_TOKEN ← הדבק. ואז <b>📱 התקנה בטלפון</b> ← <b>התקן / עדכן</b> (דקה-שתיים).</li>
+<li>בטלפון: סרוק את קוד ה-QR שמוצג במחשב עם המצלמה (או פתח את הקישור שנשלח לטלגרם / מייל) ← נפתח ב-Chrome ← <b>📲 התקן כאפליקציה</b>.</li>
+<li>באפליקציה: <b>⚙</b> ← <b>🔔 הפעל התראות</b> ← אשר. מעכשיו התראות על משרות חדשות, קו"ח מוכן, תשובות ממעסיקים והודעות AutoMail קופצות גם כשהאפליקציה סגורה.</li>
+</ol>
+<p class="mut">טלגרם (אופציונלי, בנוסף להתראות): ב-CV Agent ← התראות ← טלגרם - צור בוט אישי ב-<a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> והדבק את הטוקן.</p></div>
+
+<div class="card" id="video"><h2>🎬 סרטון הדרכה</h2>
+<video controls preload="metadata" poster="guide-poster.jpg" src="guide.mp4"></video>
+<p class="mut">אין קול - הכיתובים על המסך. אפשר לעצור בכל שלב.</p></div>
+
+<div class="card" id="faq"><h2>❓ בעיות נפוצות</h2>
+<h3>האנטי-וירוס / SmartScreen חוסם</h3><p>More info ← Run anyway. אם האנטי-וירוס מוחק את הקובץ - שחזר מההסגר והוסף חריגה לתיקייה <code>%LOCALAPPDATA%\Programs\CV Agent</code>.</p>
+<h3>CV Agent לא נפתח בדפדפן</h3><p>פתח ידנית <span class="ltr">http://127.0.0.1:8765</span>. אם עדיין לא - הפעל מחדש מהקיצור בשולחן העבודה.</p>
+<h3>"המפתח נדחה" (401)</h3><p>המפתח לא תקין / נמחק. צור מפתח חדש והדבק ב-🔑 מפתחות API - החסימה מוסרת מיד.</p>
+<h3>AutoMail: Access blocked</h3><p>החשבון שלך עוד לא נוסף כמשתמש בדיקה - פנה למי ששלח לך את הקישור.</p>
+<h3>אין התראות בטלפון</h3><p>הגדרות הטלפון ← אפליקציות ← CV Agent / Chrome ← התראות: מופעל. באפליקציה: ⚙ ← 🔔 שלח התראת בדיקה.</p>
+<h3>הסרה</h3><p>הגדרות Windows ← אפליקציות ← CV Suite ← הסר. הנתונים וההגדרות נשמרים (למקרה של התקנה מחדש).</p></div>
+</main>
+<footer>CV Suite · <span id="ver"></span></footer>
+<script>
+/* הקישור להורדה נגזר מכתובת הדף: https://<owner>.github.io/<repo>/install.html -> Releases של אותו מאגר */
+(function(){
+  var owner=location.hostname.split(".")[0], repo=(location.pathname.split("/")[1]||"cv-agent-phone");
+  var base="https://github.com/"+owner+"/"+repo+"/releases";
+  if(!/github\.io$/.test(location.hostname)){base="https://github.com/"+(new URLSearchParams(location.search).get("repo")||owner+"/"+repo)+"/releases";}
+  document.getElementById("dl").href=base+"/latest/download/CV-Suite-Setup.exe";
+  document.getElementById("rel").href=base;
+  fetch("version.json",{cache:"no-store"}).then(function(r){return r.json();}).then(function(v){document.getElementById("ver").textContent="גרסה "+(v.version||"");}).catch(function(){});
+})();
+</script>
+</body>
+</html>
