@@ -61,7 +61,7 @@ const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.25 (build 20261202-a)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.25 (build 20261202-b)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: אוטומטי (לפי הטלפון) / כהה / בהיר */

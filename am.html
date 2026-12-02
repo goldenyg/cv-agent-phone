@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#4338ca">
+<title>AutoMail</title>
+<link rel="manifest" href="am.webmanifest">
+<link rel="icon" href="am-icon-192.png">
+<link rel="apple-touch-icon" href="am-icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#0f172a;font-family:system-ui,"Segoe UI",Arial,sans-serif;color:#e5e7eb}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff}
+.box{max-width:460px;margin:40px auto;padding:20px;line-height:1.6}
+.box b{color:#fff}a{color:#a5b4fc}
+</style>
+</head>
+<body>
+<!-- 1.10.25 / AutoMail 2.5: דף העטיפה של AutoMail לטלפון. דף ה-Apps Script מוצג כאן בתוך מסגרת, ולכן Google לא מציגה את הפס
+     "האפליקציה הזו נוצרה על ידי משתמש של Google Apps Script". הכתובת האישית (עם המפתח) מגיעה אחרי # - לא נשלחת לשום שרת -
+     נשמרת רק בטלפון, ונמחקת משורת הכתובת. -->
+<div class="box" id="none" hidden>
+  <p><b>AutoMail</b> - עוד לא מחובר בטלפון הזה.</p>
+  <p>במחשב: AutoMail ← לשונית <b>ענן</b> ← <b>📱 אפליקציה לטלפון</b> ← סרוק את קוד ה-QR או פתח את הקישור שנשלח לטלגרם.</p>
+</div>
+<script>
+(function () {
+  var OK = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec\?app=[\w-]+$/;
+  var u = "";
+  try {
+    var h = new URLSearchParams(location.hash.slice(1)).get("u") || "";
+    if (OK.test(h)) { localStorage.setItem("am_u", h); u = h; }
+    else u = localStorage.getItem("am_u") || "";
+  } catch (e) {}
+  if (location.hash) history.replaceState(null, "", location.pathname);
+  if (!OK.test(u)) { document.getElementById("none").hidden = false; return; }
+  var f = document.createElement("iframe");
+  f.src = u + "&w=1";
+  f.allow = "clipboard-write";
+  f.title = "AutoMail";
+  document.body.appendChild(f);
+})();
+</script>
+</body>
+</html>

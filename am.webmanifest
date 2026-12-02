@@ -1,0 +1,14 @@
+{
+  "id": "./am.html",
+  "name": "AutoMail",
+  "short_name": "AutoMail",
+  "description": "ניקוי, מיון וניהול של תיבת Gmail - בטלפון",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./am.html",
+  "scope": "./am.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4338ca",
+  "icons": [{"src": "am-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}]
+}
