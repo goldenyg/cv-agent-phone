@@ -1,5 +1,5 @@
 /* CV Agent phone - service worker: האפליקציה נפתחת גם בלי רשת (הקבצים שהורדו נשמרים בנפרד ב-Cache "cvp-files") */
-const V="cvp-shell-1.10.25 (build 20261202-b)";  // 1.10.23: מוחלף בגרסה בכל העלאה מהמחשב (phonesync.phone_files) - גרסה חדשה = Cache חדש
+const V="cvp-shell-1.10.26 (build 20261206-a)";  // 1.10.23: מוחלף בגרסה בכל העלאה מהמחשב (phonesync.phone_files) - גרסה חדשה = Cache חדש
 const SHELL=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-192.png","icon-maskable-512.png","am-icon-192.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith("cvp-shell")&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

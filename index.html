@@ -61,7 +61,7 @@ const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.25 (build 20261202-b)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.26 (build 20261206-a)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: אוטומטי (לפי הטלפון) / כהה / בהיר */
@@ -71,8 +71,18 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme)
 /* ---------- GitHub (המאגר הפרטי שלך) */
 const API="https://api.github.com";
 const b64=s=>{const u=new TextEncoder().encode(s);let x="";for(let i=0;i<u.length;i+=0x8000)x+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(x);};
+/* 1.10.26: "מפתח בענן" - בחיבור דרך AutoMail (CFG.am) הטוקן של GitHub לא בטלפון: הענן של AutoMail פונה ל-GitHub בשבילנו */
+const CONN=(c)=>{c=c||CFG; return !!(c&&c.repo&&(c.token||(c.am&&c.am.url&&c.am.key)));};
+const GH_ERR={401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"};
+async function ghViaAm(path,opt){
+  const d=await amCall(CFG.am,"gh",{method:(opt.method||"GET").toUpperCase(),path:"/repos/"+CFG.repo+path,body:opt.body==null?null:opt.body,raw:!!opt.raw,blob:!!opt.blob});
+  if(d.status===404&&opt.ok404)return null;
+  if(d.status>=300){let m="";try{m=JSON.parse(d.text||"{}").message||"";}catch(e){} throw new Error(GH_ERR[d.status]?`${GH_ERR[d.status]} (${d.status}) - במחשב: 📱 ← 🔄 עדכן`:`GitHub ${d.status} ${m}`);}
+  if(opt.blob){const b=atob(d.b64||""), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i); return new Blob([u]);}
+  return opt.raw?(d.text||""):(d.text?JSON.parse(d.text):null);}
 async function gh(path,opt={}){
-  if(!CFG.repo||!CFG.token)throw new Error("לא הוגדר חיבור - ⚙ הגדרות");
+  if(!CONN())throw new Error("לא הוגדר חיבור - ⚙ הגדרות");
+  if(!CFG.token&&CFG.am)return ghViaAm(path,opt);
   const r=await fetch(API+"/repos/"+CFG.repo+path,{...opt,headers:{"Authorization":"Bearer "+CFG.token,"Accept":opt.raw?"application/vnd.github.raw":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.body?{"Content-Type":"application/json"}:{})}});
   if(r.status===404&&opt.ok404)return null;
   if(!r.ok){let m="";try{m=(await r.json()).message||"";}catch(e){} throw new Error({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"}[r.status]?`${({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"})[r.status]} (${r.status})`:`GitHub ${r.status} ${m}`);}
@@ -101,8 +111,8 @@ addEventListener("online",()=>{netState();flush();});addEventListener("offline",
 const newId=()=>new Date().toISOString().replace(/[-:]/g,"").replace(/\..*/,"").replace("T","-")+"-"+Math.random().toString(36).slice(2,6);
 /* ---------- ניווט */
 function go(v,arg){VIEW=v;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));$("#back").style.display=v==="home"?"none":"";scrollTo(0,0);
-  if(!CFG.repo||!CFG.token){if(v!=="set"&&v!=="about"&&v!=="install"){v="set";VIEW=v;}}
-  ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist,about:viewAbout,install:viewInstall,mail:viewMail}[v]||home)(arg);}
+  if(!CONN()){if(v!=="set"&&v!=="about"&&v!=="install"){v="set";VIEW=v;}}
+  ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist,about:viewAbout,install:viewInstall,mail:viewMail,sugg:viewSugg}[v]||home)(arg);}
 function home(){
   $("#ttl").textContent="CV Agent";
   const nm=PACK&&PACK.profiles?(PACK.profiles.he||PACK.profiles.en||{}).name:"";
@@ -111,14 +121,34 @@ function home(){
   <button class="big" onclick="go('def')"><span class="i">📄</span><span>שליחת קו"ח ברירת מחדל<small>הקובץ המאושר שלך (עברית / אנגלית) - מיידי, גם בלי רשת אם כבר הורד</small></span></button>
   <button class="big" onclick="go('tailor')"><span class="i">✨</span><span>קו"ח מותאם למשרה<small>מדביקים תיאור משרה / קישור. נוצר בענן עם כל הבדיקות המחמירות (~3 דקות)</small></span></button>
   ${pend.length?`<div class="card"><b>בתהליך</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||"משרה")} <span class="mut">${esc(p.kind==="edit"?"(בדיקת עריכה)":"")}</span></span><button class="b alt" onclick="go('res','${p.id}')">פתח</button></div>`).join("")}</div>`:""}
+  <div class="card"><b>📝 הודעה למחשב</b> <span class="mut">(מופיעה ב-CV Agent ← 📥, וב-AutoMail ← משימות ויומן; משם למשימה / ליומן)</span>
+    <textarea id="pmtxt" rows="2" placeholder="למשל: להתקשר לרכזת בחברה X ביום ראשון"></textarea><button class="b alt w" onclick="pmSend()">שלח למחשב</button></div>
+  <button class="b alt w" onclick="go('sugg')">💡 הצעה לשיפור (CV Agent / AutoMail)</button>
   ${STANDALONE?"":`<button class="b ok w" onclick="installApp()">📲 התקן כאפליקציה (אייקון במסך הבית)</button>`}
   <p class="mut">הכל נרשם ביומן המשרות במחשב (מתעדכן כשהמחשב פועל). מצב כהה: 🌓 למעלה.</p>`;
 }
+/* 1.10.26: הודעה למחשב (נכתבת לענן הפרטי; המחשב אוסף כל ~15 דק') + 💡 הצעות לשיפור (ישירות לבעל התוכנה) */
+async function pmSend(){const t=($("#pmtxt").value||"").trim(); if(!t)return;
+  const ok=await safePut(`inbox/phone-msgs/${newId()}.json`,{text:t,at:new Date().toISOString()},"הודעה מהטלפון");
+  $("#pmtxt").value=""; toast(ok?"✓ נשלח למחשב":"⏳ יישלח כשתהיה רשת");}
+let SGI=[];
+function viewSugg(){$("#ttl").textContent="הצעה לשיפור"; SGI=[]; const o=(PACK&&PACK.owner)||{};
+  M.innerHTML=`<div class="card"><p class="mut">ההצעה נשלחת ל${esc(o.owner||"בעל התוכנה")} (במייל ובטבלה במחשב שלו).</p>
+  <label>אפליקציה</label><select id="sga"><option value="cvagent">CV Agent</option><option value="automail">AutoMail</option><option value="suite">התקנה / כללי</option></select>
+  <label>איפה</label><select id="sgp"><option value="phone">טלפון</option><option value="pc">מחשב</option></select>
+  <label>מה להוסיף / לשפר / לתקן?</label><textarea id="sgt" rows="5"></textarea>
+  <label>📎 צילומי מסך (עד 4)</label><input type="file" id="sgf" accept="image/*" multiple><div id="sgn" class="mut"></div>
+  <button class="b w" onclick="sgSendP()" ${o.url?"":"disabled"}>💡 שלח</button>${o.url?"":`<p class="warn">עוד לא הוגדר לאן לשלוח - במחשב: 📱 ← 🔄 עדכן</p>`}</div>`;
+  $("#sgf").onchange=e=>{[...e.target.files].slice(0,4-SGI.length).forEach(f=>{if(f.size>1.5e6){toast("תמונה גדולה מדי");return;} const r=new FileReader(); r.onload=()=>{SGI.push({name:f.name,type:f.type,b64:String(r.result).split(",")[1]}); $("#sgn").textContent=`📎 ${SGI.length}`;}; r.readAsDataURL(f);});};}
+async function sgSendP(){const o=(PACK&&PACK.owner)||{}, t=($("#sgt").value||"").trim(); if(t.length<3)return toast("כתוב מה להציע");
+  const nm=PACK&&PACK.profiles?(PACK.profiles.he||PACK.profiles.en||{}).name:"";
+  try{const r=await fetch(o.url,{method:"POST",body:JSON.stringify({action:"feedback",fkey:o.fkey,params:{app:({cvagent:"CV Agent",automail:"AutoMail",suite:"התקנה / כללי"})[$("#sga").value],platform:$("#sgp").value==="phone"?"טלפון":"מחשב",text:t,images:SGI,user:{name:nm||""},version:VER}})});
+    const j=await r.json(); if(!j.ok)throw new Error(j.error||"לא נשלח"); toast("✓ נשלח - תודה!"); go("home");}catch(e){toast("✗ "+e.message,6000);}}
 /* ---------- הגדרות */
 function viewSet(){
   $("#ttl").textContent="הגדרות";
   const hashRepo=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"";
-  const conn=!!(CFG.repo&&CFG.token);
+  const conn=!!(CONN());
   M.innerHTML=`<div class="card"><b>🔗 חיבור לענן הפרטי שלך</b> ${conn?`<span class="ok">✓ מחובר (<span class="ltr">${esc(CFG.repo)}</span>)</span>`:`<span class="warn">לא מחובר</span>`}
   <p class="mut">${conn?"להחלפת חיבור (טוקן חדש / מחשב אחר) - אותן אפשרויות:":"פעם אחת. במחשב: CV Agent ← 📱 התקנה בטלפון. ואז כאן אחת מהדרכים:"}</p>
   <button class="b w" onclick="scanQR()">📷 סרוק קוד חיבור מהמחשב</button>
@@ -128,7 +158,8 @@ function viewSet(){
   <button class="b alt w" onclick="connectFrom($('#slink').value)">התחבר</button>
   <details ${conn?"":""}><summary>ידנית: מאגר + טוקן</summary>
   <label>מאגר (owner/name)</label><input id="srepo" class="ltr" placeholder="username/cv-agent-cloud" value="${esc(CFG.repo||hashRepo)}">
-  <label>טוקן GitHub (נשמר רק בטלפון הזה)</label><input id="stok" class="ltr" type="password" placeholder="github_pat_..." value="${esc(CFG.token)}">
+  ${CFG.am&&!CFG.token?`<p class="ok">🔒 מחובר דרך הענן של AutoMail - הטוקן של GitHub לא נשמר בטלפון (רק מפתח האפליקציה, כמו ב-AutoMail).</p>`:""}
+  <label>טוקן GitHub (נשמר רק בטלפון הזה; עדיף לסרוק את קוד ה-QR החדש מהמחשב - אז הטוקן נשאר בענן)</label><input id="stok" class="ltr" type="password" placeholder="github_pat_..." value="${esc(CFG.token)}">
   <button class="b w" onclick="saveSet()">שמור ובדוק חיבור</button></details><div id="sres" class="mut" style="margin-top:8px"></div></div>
   <div class="card"><b>תבנית הודעה (קו"ח ברירת מחדל)</b><p class="mut">{שם} = שם איש הקשר, {משרה}, {חברה}. בלי טענות על ניסיון - רק פנייה (הנוסח המותאם נבדק בענן).</p>
   <label>עברית</label><textarea id="tmhe">${esc(tmpl("he"))}</textarea><label>English</label><textarea id="tmen" class="ltr">${esc(tmpl("en"))}</textarea>
@@ -193,7 +224,9 @@ async function pushAuto(){try{if(!PUSH_OK||!LS.get("pushOn",false)||Notification
   else await swCfg("am",((PACK&&PACK.automail)||[]).map(a=>({url:a.url,key:a.key})));}catch(e){}}
 /* ---------- 1.10.23: חיבור בתוך האפליקציה - סריקת QR מהמחשב / הדבקת קישור (האייקון במסך הבית נפתח בלי #repo=&t=) */
 function parseConn(text){text=String(text||"").trim(); if(!text)return null;
+  const am=(text.match(/[#&?]am=([^&\s]+)/)||[])[1], ak=(text.match(/[#&?]k=([\w-]+)/)||[])[1];
   const repo=(text.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1]||"", tok=(text.match(/[#&?]t=([\w-]+)/)||[])[1]||(text.match(/^(github_pat_[\w]+|gh[pousr]_[\w]+)$/)||[])[1]||"";
+  if(am&&ak){const u=decodeURIComponent(am); if(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))return {repo:repo||CFG.repo||"",token:"",am:{url:u,key:ak}};}
   return tok?{repo:repo||CFG.repo||($("#srepo")||{}).value||"",token:tok}:null;}
 async function connectFrom(text){const c=parseConn(text), out=$("#sres");
   if(!c){toast("לא נמצא קישור חיבור (צריך להכיל #repo=...&t=...)",6000);return;}
@@ -213,7 +246,7 @@ async function scanQR(){const box=$("#scan"); if(!box)return;
   const tick=async()=>{if(!SCAN)return; try{const r=await det.detect(v); const hit=r.find(x=>parseConn(x.rawValue)); if(hit){stopScan(); return connectFrom(hit.rawValue);}}catch(e){} setTimeout(tick,350);};
   tick();}
 function stopScan(){if(SCAN){SCAN.getTracks().forEach(t=>t.stop()); SCAN=null;} const b=$("#scan"); if(b)b.innerHTML="";}
-function connLink(){return CFG.repo&&CFG.token?`${location.origin}${location.pathname}#repo=${CFG.repo}&t=${CFG.token}`:"";}
+function connLink(){return !CONN()?"":CFG.am&&!CFG.token?`${location.origin}${location.pathname}#repo=${CFG.repo}&am=${encodeURIComponent(CFG.am.url)}&k=${CFG.am.key}`:`${location.origin}${location.pathname}#repo=${CFG.repo}&t=${CFG.token}`;}
 /* ---------- 1.10.23: אודות - גרסה, חיבור, התקנה ועדכון */
 async function viewAbout(){
   $("#ttl").textContent="אודות";
@@ -238,7 +271,7 @@ async function viewAbout(){
 async function checkVersion(show,verbose){
   if(!navigator.onLine){if(verbose)toast("אין רשת - נבדוק בפתיחה הבאה");return;}
   let dep=""; try{const r=await fetch("version.json?ts="+Date.now(),{cache:"no-store"}); if(r.ok)dep=((await r.json())||{}).version||"";}catch(e){}
-  if(CFG.repo&&CFG.token){try{await refreshPack(false);}catch(e){}}
+  if(CONN()){try{await refreshPack(false);}catch(e){}}
   const cloud=(PACK&&PACK.app_version)||"";
   LS.set("vercheck",{deployed:dep,cloud,at:Date.now()});
   if(VIEW==="about")viewAbout();
@@ -261,7 +294,7 @@ function aboutHtml(){const a=PACK&&PACK.about; if(!a)return ""; const p=(a.he&&a
    ${(p.links||[]).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||l.url)}</a>`).join(" · ")}</div>`:""}
    <p><b>CV Agent</b> <span class="mut">${esc(a.version||"")}</span><br>${esc(a.app_he||"")}</p><p class="mut">© ${esc(a.name||"")} · נבנה בשיתוף Claude (Anthropic)</p></details>`;}
 async function saveSet(){
-  CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:$("#stok").value.trim()};saveCfgEverywhere(CFG);
+  const tk=$("#stok").value.trim(); CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:tk,...(!tk&&CFG.am?{am:CFG.am}:{})};saveCfgEverywhere(CFG);
   $("#sres").innerHTML=`<span class="spin"></span> בודק...`;
   try{await gh("");await refreshPack(false);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
   catch(e){$("#sres").innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`;}
@@ -524,10 +557,10 @@ const KV={open(){return new Promise((ok,no)=>{try{const r=indexedDB.open("cvp",1
 async function saveCfgEverywhere(c){LS.set("cfg",c); await KV.set("cfg",c);
   try{const ca=await caches.open("cvp-cfg"); await ca.put("./__cfg__",new Response(JSON.stringify(c),{headers:{"Content-Type":"application/json"}}));}catch(e){}
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}}
-async function restoreCfg(){if(CFG.repo&&CFG.token)return true;
+async function restoreCfg(){if(CONN())return true;
   let c=await KV.get("cfg");
-  if(!(c&&c.repo&&c.token)){try{const r=await (await caches.open("cvp-cfg")).match("./__cfg__"); if(r)c=await r.json();}catch(e){}}
-  if(c&&c.repo&&c.token){CFG=c; LS.set("cfg",c); return true;} return false;}
+  if(!CONN(c)){try{const r=await (await caches.open("cvp-cfg")).match("./__cfg__"); if(r)c=await r.json();}catch(e){}}
+  if(CONN(c)){CFG=c; LS.set("cfg",c); return true;} return false;}
 function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
   d.style.cssText="background:#b45309;color:#fff;padding:10px 12px;font-size:14px;line-height:1.5";
   d.innerHTML="⚠ נפתח בתוך הדפדפן של טלגרם - כאן החיבור <b>לא נשמר</b> ויתבקש שוב בכל פתיחה.<br>פעם אחת: ⋮ למעלה ← <b>פתח ב-Chrome</b> (החיבור עובר איתו) ← <b>📲 התקן כאפליקציה</b>, ומאז פותחים מהאייקון.<br>או בטלגרם: הגדרות ← הגדרות צ'אט ← כבה <b>דפדפן מובנה</b>.";
@@ -538,14 +571,14 @@ function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
  setTimeout(()=>checkVersion(true),1500);  /* 1.10.23: בדיקת גרסה בכל פתיחה */
  setTimeout(pushAuto,4000);  /* 1.10.25: רישום מחדש להתראות אם צריך */
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){const v=LS.get("vercheck",{}); if(Date.now()-(v.at||0)>3600e3)checkVersion(true);}});
- const hr=(location.hash.match(/repo=([\w.-]+\/[\w.-]+)/)||[])[1], ht=(location.hash.match(/[#&]t=([\w-]+)/)||[])[1];
- if(hr&&ht){CFG={repo:hr,token:ht}; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
+ const hc=parseConn(location.hash);
+ if(hc&&hc.repo){CFG=hc; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
    refreshPack(false).then(()=>{toast(INAPP?"✓ מחובר. עכשיו: ⋮ ← פתח ב-Chrome ← 📲 התקן":"✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",7000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});
    return;}
  await restoreCfg();
- if(CFG.repo&&CFG.token)saveCfgEverywhere(CFG);
+ if(CONN())saveCfgEverywhere(CFG);
  const shared=takeShare();
- const h=(location.hash.match(/^#(def|tailor|hist|mail)$/)||[])[1]; go(CFG.repo&&CFG.token?(shared?"tailor":(h||"home")):"set");  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
+ const h=(location.hash.match(/^#(def|tailor|hist|mail|sugg)$/)||[])[1]; go(CONN()?(shared?"tailor":(h||"home")):"set");  /* קיצורי דרך מהאייקון (לחיצה ארוכה) */
 })();
 </script>
 </body>
