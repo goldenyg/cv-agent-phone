@@ -61,7 +61,7 @@ const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.42 (build 20261218-b)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.43 (build 20261223-a)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: כהה כברירת מחדל (1.10.35) / אוטומטי (לפי הטלפון) / בהיר */
@@ -155,8 +155,11 @@ function viewSet(){
   <button class="b w" onclick="scanQR()">📷 סרוק קוד חיבור מהמחשב</button>
   <button class="b alt w" onclick="pasteLink()">📋 הדבק קישור חיבור (מהלוח)</button>
   <div id="scan"></div>
-  <label>או הדבק כאן את קישור החיבור (מטלגרם / מייל)</label><textarea id="slink" class="ltr" style="min-height:60px" placeholder="https://...github.io/cv-agent-phone/#repo=...&t=..."></textarea>
-  <button class="b alt w" onclick="connectFrom($('#slink').value)">התחבר</button>
+  ${CRED&&!conn?`<button class="b alt w" onclick="credBtn()">🔑 התחבר עם החיבור ששמור בחשבון Google</button>`:""}
+  <form id="cform" action="./" method="post" onsubmit="event.preventDefault();connectFrom($('#slink').value)">
+  <label>או הדבק כאן את קישור החיבור (מטלגרם / מייל). אם הדפדפן מציע לשמור סיסמה - אשר: כך מתחברים פעם אחת בלבד</label>
+  <input name="username" autocomplete="username" value="CV Agent" style="display:none"><input id="slink" name="password" type="password" autocomplete="current-password" class="ltr" placeholder="https://...github.io/cv-agent-phone/#repo=...">
+  <button class="b alt w" type="submit">התחבר</button></form>
   <details ${conn?"":""}><summary>ידנית: מאגר + טוקן</summary>
   <label>מאגר (owner/name)</label><input id="srepo" class="ltr" placeholder="username/cv-agent-cloud" value="${esc(CFG.repo||hashRepo)}">
   ${CFG.am&&!CFG.token?`<p class="ok">🔒 מחובר דרך הענן של AutoMail - הטוקן של GitHub לא נשמר בטלפון (רק מפתח האפליקציה, כמו ב-AutoMail).</p>`:""}
@@ -247,7 +250,20 @@ async function scanQR(){const box=$("#scan"); if(!box)return;
   const tick=async()=>{if(!SCAN)return; try{const r=await det.detect(v); const hit=r.find(x=>parseConn(x.rawValue)); if(hit){stopScan(); return connectFrom(hit.rawValue);}}catch(e){} setTimeout(tick,350);};
   tick();}
 function stopScan(){if(SCAN){SCAN.getTracks().forEach(t=>t.stop()); SCAN=null;} const b=$("#scan"); if(b)b.innerHTML="";}
-function connLink(){return !CONN()?"":CFG.am&&!CFG.token?`${location.origin}${location.pathname}#repo=${CFG.repo}&am=${encodeURIComponent(CFG.am.url)}&k=${CFG.am.key}`:`${location.origin}${location.pathname}#repo=${CFG.repo}&t=${CFG.token}`;}
+const connCode=c=>c.am&&!c.token?`#repo=${c.repo}&am=${encodeURIComponent(c.am.url)}&k=${c.am.key}`:`#repo=${c.repo}&t=${c.token}`;
+function connLink(){return !CONN()?"":location.origin+location.pathname+connCode(CFG);}
+/* ---------- 1.10.43: חיבור פעם אחת בלבד. האחסון של הדפדפן (localStorage / IndexedDB / Cache) נמחק כולו יחד - ניקוי נתונים, "מחק
+   בסגירה", חוסר מקום, התקנה מחדש, דפדפן אחר. לכן החיבור נשמר גם במנהל הסיסמאות של Chrome (חשבון Google, מחוץ לאחסון האתר)
+   וחוזר משם לבד כשהאחסון ריק. דפדפן בלי ה-API הזה: שדה החיבור הוא שדה סיסמה רגיל שמנהל הסיסמאות של הטלפון שומר וממלא. */
+const CRED=("credentials" in navigator)&&("PasswordCredential" in window);
+const credMark=c=>{let h=0; for(const x of connCode(c))h=(h*31+x.charCodeAt(0))|0; return String(h);};
+async function credSave(c){if(!CRED||INAPP||!CONN(c)||LS.get("credSaved","")===credMark(c))return;
+  try{await navigator.credentials.store(new PasswordCredential({id:"CV Agent ("+c.repo+")",name:"CV Agent",password:connCode(c)})); LS.set("credSaved",credMark(c));}catch(e){}}
+async function credLoad(ask){if(!CRED||INAPP)return false;
+  try{const r=await navigator.credentials.get({password:true,mediation:ask?"required":"optional"}), c=r&&r.password?parseConn(r.password):null;
+    if(!CONN(c))return false; CFG=c; LS.set("credSaved",credMark(c)); await saveCfgEverywhere(c); return true;}catch(e){return false;}}
+async function credBtn(){if(!await credLoad(true)){toast("לא נמצא חיבור שמור בחשבון Google בטלפון הזה - סרוק את הקוד מהמחשב (פעם אחת)",6000);return;}
+  toast("✓ מחובר",3000); try{await refreshPack(false);}catch(e){} go("home");}
 /* ---------- 1.10.23: אודות - גרסה, חיבור, התקנה ועדכון */
 async function viewAbout(){
   $("#ttl").textContent="אודות";
@@ -263,6 +279,7 @@ async function viewAbout(){
    <tr><td>נבדק לאחרונה</td><td>${esc(V.at?new Date(V.at).toLocaleString("he-IL"):"-")}</td></tr>
    <tr><td>נתוני קו"ח מהמחשב</td><td>${esc((PACK&&PACK.updated||"-").replace("T"," "))}</td></tr>
    <tr><td>חיבור</td><td class="ltr">${CFG.repo?esc(CFG.repo)+" ✓":"<span class='bad'>לא מחובר</span>"}</td></tr>
+   <tr><td>גיבוי החיבור (חשבון Google)</td><td>${!CRED?"לא נתמך בדפדפן הזה":CONN()&&LS.get("credSaved","")===credMark(CFG)?"נשלח לשמירה ✓":"עוד לא"}</td></tr>
    <tr><td>מותקנת כאפליקציה</td><td>${STANDALONE?"כן ✓":"לא (נפתחה בדפדפן)"}</td></tr>
    <tr><td>עבודה בלי רשת</td><td>${esc(sw)}</td></tr><tr><td>אחסון</td><td>${esc(per)}</td></tr></table>
   <button class="b w" onclick="checkVersion(true,true)">🔄 בדוק עדכונים עכשיו</button>
@@ -273,7 +290,7 @@ async function viewAbout(){
 async function checkVersion(show,verbose){
   if(!navigator.onLine){if(verbose)toast("אין רשת - נבדוק בפתיחה הבאה");return;}
   let dep=""; try{const r=await fetch("version.json?ts="+Date.now(),{cache:"no-store"}); if(r.ok)dep=((await r.json())||{}).version||"";}catch(e){}
-  if(CONN()){try{await refreshPack(false);}catch(e){}}
+  if(CONN()){try{await refreshPack(false); credSave(CFG);}catch(e){}}  /* נשמר רק חיבור שעבד עכשיו */
   const cloud=(PACK&&PACK.app_version)||"";
   LS.set("vercheck",{deployed:dep,cloud,at:Date.now()});
   if(VIEW==="about")viewAbout();
@@ -296,9 +313,9 @@ function aboutHtml(){const a=PACK&&PACK.about; if(!a)return ""; const p=(a.he&&a
    ${(p.links||[]).map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label||l.url)}</a>`).join(" · ")}</div>`:""}
    <p><b>CV Agent</b> <span class="mut">${esc(a.version||"")}</span><br>${esc(a.app_he||"")}</p><p class="mut">© ${esc(a.name||"")} · נבנה בשיתוף Claude (Anthropic)</p></details>`;}
 async function saveSet(){
-  const tk=$("#stok").value.trim(); CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:tk,...(!tk&&CFG.am?{am:CFG.am}:{})};saveCfgEverywhere(CFG);
+  const old=CFG, tk=$("#stok").value.trim(); CFG={repo:$("#srepo").value.trim().replace(/^https?:\/\/github.com\//,"").replace(/\/$/,""),token:tk,...(!tk&&CFG.am?{am:CFG.am}:{})};
   $("#sres").innerHTML=`<span class="spin"></span> בודק...`;
-  try{await gh("");await refreshPack(false);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
+  try{await gh("");await saveCfgEverywhere(CFG);await refreshPack(false);credSave(CFG);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
   catch(e){$("#sres").innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`;}
 }
 async function refreshPack(t){try{PACK=JSON.parse(await gh("/contents/pack/phone.json",{raw:true}));LS.set("pack",PACK);try{(await caches.open("cvp-files")).keys().then(ks=>ks.forEach(k=>/pack\/default/.test(k.url)&&caches.open("cvp-files").then(c=>c.delete(k))));}catch(e){} if(t){toast("עודכן");viewSet();}}catch(e){if(t)toast("✗ "+e.message);else throw e;}}
@@ -555,14 +572,14 @@ netState(); flush();
 const INAPP=/Telegram|FBAN|FBAV|Instagram|Line\/|; wv\)/i.test(navigator.userAgent||"");
 const KV={open(){return new Promise((ok,no)=>{try{const r=indexedDB.open("cvp",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}catch(e){no(e);}});},
  async get(k){try{const d=await KV.open();return await new Promise(ok=>{const q=d.transaction("kv").objectStore("kv").get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(undefined);});}catch(e){return undefined;}},
- async set(k,v){try{const d=await KV.open();d.transaction("kv","readwrite").objectStore("kv").put(v,k);}catch(e){}}};
-async function saveCfgEverywhere(c){LS.set("cfg",c); await KV.set("cfg",c);
+ async set(k,v){try{const d=await KV.open();await new Promise(ok=>{const t=d.transaction("kv","readwrite");t.objectStore("kv").put(v,k);t.oncomplete=t.onerror=t.onabort=()=>ok();});}catch(e){}}};
+async function saveCfgEverywhere(c){if(!CONN(c))return; LS.set("cfg",c);  /* 1.10.43: חיבור ריק / חלקי לא דורס חיבור שמור */ await KV.set("cfg",c);
   try{const ca=await caches.open("cvp-cfg"); await ca.put("./__cfg__",new Response(JSON.stringify(c),{headers:{"Content-Type":"application/json"}}));}catch(e){}
   try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}}
 async function restoreCfg(){if(CONN())return true;
   let c=await KV.get("cfg");
   if(!CONN(c)){try{const r=await (await caches.open("cvp-cfg")).match("./__cfg__"); if(r)c=await r.json();}catch(e){}}
-  if(CONN(c)){CFG=c; LS.set("cfg",c); return true;} return false;}
+  if(CONN(c)){CFG=c; LS.set("cfg",c); return true;} return credLoad(false);}
 function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
   d.style.cssText="background:#b45309;color:#fff;padding:10px 12px;font-size:14px;line-height:1.5";
   d.innerHTML="⚠ נפתח בתוך הדפדפן של טלגרם - כאן החיבור <b>לא נשמר</b> ויתבקש שוב בכל פתיחה.<br>פעם אחת: ⋮ למעלה ← <b>פתח ב-Chrome</b> (החיבור עובר איתו) ← <b>📲 התקן כאפליקציה</b>, ומאז פותחים מהאייקון.<br>או בטלגרם: הגדרות ← הגדרות צ'אט ← כבה <b>דפדפן מובנה</b>.";
@@ -574,7 +591,12 @@ function inappBanner(){if(!INAPP)return; const d=document.createElement("div");
  setTimeout(pushAuto,4000);  /* 1.10.25: רישום מחדש להתראות אם צריך */
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){const v=LS.get("vercheck",{}); if(Date.now()-(v.at||0)>3600e3)checkVersion(true);}});
  const hc=parseConn(location.hash);
- if(hc&&hc.repo){CFG=hc; await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
+ if(hc&&hc.repo){
+   /* 1.10.43: קישור ישן מהצ'אט (טוקן שפג) לא דורס חיבור שעובד */
+   await restoreCfg(); const old=CONN()?CFG:null; CFG=hc; let bad="";
+   if(old&&connCode(old)!==connCode(hc)){try{await gh("");}catch(e){bad=e.message;}}
+   if(bad){CFG=old; history.replaceState(null,"",location.pathname); toast("הקישור הזה כבר לא תקף ("+bad+") - נשאר החיבור הקיים",6000); go("home"); return;}
+   await saveCfgEverywhere(CFG); if(!INAPP)history.replaceState(null,"",location.pathname);
    refreshPack(false).then(()=>{toast(INAPP?"✓ מחובר. עכשיו: ⋮ ← פתח ב-Chrome ← 📲 התקן":"✓ מחובר לענן שלך. עכשיו: 📲 התקן כאפליקציה",7000); go("home");}).catch(e=>{toast("✗ "+e.message,8000); go("set");});
    return;}
  await restoreCfg();
