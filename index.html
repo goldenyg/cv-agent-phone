@@ -59,9 +59,14 @@ nav button b{display:block;font-size:22px}nav button.on{color:var(--pri2)}
    Fact Bank, שופט נאמנות, השלמות וציון. הטלפון רק שולח בקשה, מציג, עורך (העריכה נבדקת שוב בענן) ושולח. בלי שום מידע אישי בקוד. */
 const $=s=>document.querySelector(s), M=$("#m");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const LS={get:(k,d)=>{try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
+/* 1.10.45: סקירות, קו"ח, יומן ותוצאות לא נשמרים בטלפון - רק בזיכרון של הדף הפתוח (MEM). באחסון: החיבור והעדפות תצוגה בלבד */
+const MEM={}, CONTENT=/^(res_|gen$|pack$|hist$|jobsent$|defcloud$|shared$|queue$|titles$)/;
+const LS={get:(k,d)=>{if(CONTENT.test(k))return k in MEM?MEM[k]:d; try{const v=localStorage.getItem("cvp_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set:(k,v)=>{if(CONTENT.test(k)){MEM[k]=v;return;} try{localStorage.setItem("cvp_"+k,JSON.stringify(v));}catch(e){}}};
+/* מה שגרסאות קודמות שמרו - נמחק. בקשות שחיכו לרשת עוד נשלחות פעם אחת לפני המחיקה */
+let OLDQ=[]; (()=>{try{OLDQ=JSON.parse(localStorage.getItem("cvp_queue")||"[]"); Object.keys(localStorage).filter(k=>k.startsWith("cvp_")&&CONTENT.test(k.slice(4))&&!(k==="cvp_queue"&&OLDQ.length)).forEach(k=>localStorage.removeItem(k));
+  const pd=JSON.parse(localStorage.getItem("cvp_pending")||"[]"); localStorage.setItem("cvp_pending",JSON.stringify(pd.map(({id,kind,at,base})=>({id,kind,at,base}))));}catch(e){} try{caches.delete("cvp-files");}catch(e){}})();
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.44 (build 20261223-b)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.45 (build 20261223-c)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: כהה כברירת מחדל (1.10.35) / אוטומטי (לפי הטלפון) / בהיר */
@@ -84,34 +89,29 @@ async function ghViaAm(path,opt){
 async function gh(path,opt={}){
   if(!CONN())throw new Error("לא הוגדר חיבור - ⚙ הגדרות");
   if(!CFG.token&&CFG.am)return ghViaAm(path,opt);
-  const r=await fetch(API+"/repos/"+CFG.repo+path,{...opt,headers:{"Authorization":"Bearer "+CFG.token,"Accept":opt.raw?"application/vnd.github.raw":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.body?{"Content-Type":"application/json"}:{})}});
+  const r=await fetch(API+"/repos/"+CFG.repo+path,{cache:"no-store",...opt,headers:{"Authorization":"Bearer "+CFG.token,"Accept":opt.raw?"application/vnd.github.raw":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",...(opt.body?{"Content-Type":"application/json"}:{})}});
   if(r.status===404&&opt.ok404)return null;
   if(!r.ok){let m="";try{m=(await r.json()).message||"";}catch(e){} throw new Error({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"}[r.status]?`${({401:"הטוקן לא תקין / פג תוקף",403:"אין הרשאה לטוקן",404:"לא נמצא"})[r.status]} (${r.status})`:`GitHub ${r.status} ${m}`);}
   return opt.blob?r.blob():opt.raw?r.text():r.json();
 }
 const putFile=(path,obj,msg)=>gh("/contents/"+path,{method:"PUT",body:JSON.stringify({message:msg,content:b64(JSON.stringify(obj,null,1))})});
-/* קבצים שהורדו נשמרים בטלפון (נפתחים גם בלי רשת) */
+/* קובץ להצגה / שליחה: מהענן, ונשאר בזיכרון רק כל עוד הדף פתוח */
+const BLOBS=new Map();
 async function fileBlob(path){
-  const key="https://cvp.local/"+encodeURI(path); let c=null;
-  try{c=await caches.open("cvp-files"); const hit=await c.match(key); if(hit)return hit.blob();}catch(e){}
+  if(BLOBS.has(path))return BLOBS.get(path);
   const bl=await gh("/contents/"+path.split("/").map(encodeURIComponent).join("/"),{raw:true,blob:true});
-  try{if(c)await c.put(key,new Response(bl));}catch(e){}
-  return bl;
+  if(BLOBS.size>8)BLOBS.delete(BLOBS.keys().next().value); BLOBS.set(path,bl); return bl;
 }
-/* ---------- תור לא-מקוון: בקשות ורשומות יומן נשלחות כשיש רשת */
-function queue(){return LS.get("queue",[]);}
-async function flush(){
-  const q=queue(); if(!q.length||!navigator.onLine)return; const left=[];
-  for(const it of q){try{await putFile(it.path,it.obj,it.msg);}catch(e){left.push(it);}}
-  LS.set("queue",left); if(q.length!==left.length)toast(`נשלחו ${q.length-left.length} פריטים שהמתינו לרשת`);
-  netState();
-}
-async function safePut(path,obj,msg){try{await putFile(path,obj,msg);return true;}catch(e){if(!navigator.onLine||/fetch|network/i.test(e.message)){const q=queue();q.push({path,obj,msg});LS.set("queue",q);netState();return false;}throw e;}}
-function netState(){const n=queue().length;$("#net").textContent=(navigator.onLine?"":"⚡ לא מקוון ")+(n?`⏳${n}`:"");}
+/* שליחה לענן: או שהגיעה, או שגיאה ברורה והטקסט נשאר במסך (אין תור מקומי) */
+async function safePut(path,obj,msg){try{await putFile(path,obj,msg); SYNC=null; return true;}
+  catch(e){throw new Error(!navigator.onLine||/fetch|network/i.test(e.message)?"אין רשת - לא נשלח. מה שכתבת נשאר במסך; נסה שוב כשיש רשת":e.message);}}
+async function flush(){if(!OLDQ.length||!navigator.onLine||!CONN())return; const left=[]; for(const it of OLDQ){try{await putFile(it.path,it.obj,it.msg);}catch(e){left.push(it);}} OLDQ=left;
+  try{left.length?localStorage.setItem("cvp_queue",JSON.stringify(left)):localStorage.removeItem("cvp_queue");}catch(e){}}
+function netState(){$("#net").textContent=navigator.onLine?"":"⚡ אין רשת";}
 addEventListener("online",()=>{netState();flush();});addEventListener("offline",netState);
 const newId=()=>new Date().toISOString().replace(/[-:]/g,"").replace(/\..*/,"").replace("T","-")+"-"+Math.random().toString(36).slice(2,6);
 /* ---------- ניווט */
-function go(v,arg){VIEW=v;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));$("#back").style.display=v==="home"?"none":"";scrollTo(0,0);
+function go(v,arg){lockDrop();VIEW=v;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));$("#back").style.display=v==="home"?"none":"";scrollTo(0,0);
   if(!CONN()){if(v!=="set"&&v!=="about"&&v!=="install"){v="set";VIEW=v;}}
   ({home,set:viewSet,def:viewDefault,tailor:viewTailor,res:viewResult,hist:viewHist,about:viewAbout,install:viewInstall,mail:viewMail,sugg:viewSugg,revs:viewRevs,jobs:viewJobs,jrec:viewJrec}[v]||home)(arg);}
 function home(){
@@ -123,17 +123,17 @@ function home(){
   <button class="big" onclick="go('tailor')"><span class="i">✨</span><span>קו"ח מותאם למשרה<small>מדביקים תיאור משרה / קישור. נוצר בענן עם כל הבדיקות המחמירות (~3 דקות)</small></span></button>
   <button class="big" onclick="go('revs')"><span class="i">🗂</span><span>כל הסקירות<small>מהמחשב ומהטלפון: צפייה, עריכה, חילול מחדש ושליחה</small></span></button>
   <button class="big" onclick="go('jobs')"><span class="i">💼</span><span>משרות<small>הוספת משרה לרשימה במחשב, וחילול קו"ח ממשרה ברשימה</small></span></button>
-  ${pend.length?`<div class="card"><b>בתהליך</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||"משרה")} <span class="mut">${esc(p.kind==="edit"?"(בדיקת עריכה)":p.kind==="regen"?"(חילול מחדש)":"")}</span></span><button class="b alt" onclick="go('res','${p.id}')">פתח</button></div>`).join("")}</div>`:""}
+  ${pend.length?`<div class="card"><b>בתהליך</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||LS.get("titles",{})[p.id]||"משרה")} <span class="mut">${esc(p.kind==="edit"?"(בדיקת עריכה)":p.kind==="regen"?"(חילול מחדש)":"")}</span></span><button class="b alt" onclick="go('res','${p.id}')">פתח</button></div>`).join("")}</div>`:""}
   <div class="card"><b>📝 הודעה למחשב</b> <span class="mut">(מופיעה ב-CV Agent ← 📥, וב-AutoMail ← משימות ויומן; משם למשימה / ליומן)</span>
     <textarea id="pmtxt" rows="2" placeholder="למשל: להתקשר לרכזת בחברה X ביום ראשון"></textarea><button class="b alt w" onclick="pmSend()">שלח למחשב</button></div>
   <button class="b alt w" onclick="go('sugg')">💡 הצעה לשיפור (CV Agent / AutoMail)</button>
   ${STANDALONE?"":`<button class="b ok w" onclick="installApp()">📲 התקן כאפליקציה (אייקון במסך הבית)</button>`}
-  <p class="mut">הסקירות, היומן והמשרות מסונכרנים עם המחשב (תוך כמה דקות, כשהוא פועל). <a href="#" onclick="go('about');return false">ℹ אודות ועזרה</a> מצב כהה: 🌓 למעלה.</p>`;
+  <p class="mut">הסקירות, היומן והמשרות נמצאים בענן הפרטי שלך ומשותפים עם המחשב. בטלפון לא נשמר עותק. <a href="#" onclick="go('about');return false">ℹ אודות ועזרה</a> מצב כהה: 🌓 למעלה.</p>`;
 }
-/* 1.10.26: הודעה למחשב (נכתבת לענן הפרטי; המחשב אוסף כל ~15 דק') + 💡 הצעות לשיפור (ישירות לבעל התוכנה) */
+/* 1.10.26: הודעה למחשב (נכתבת לענן הפרטי; המחשב קולט בפתיחה / חזרה לחלון) + 💡 הצעות לשיפור (ישירות לבעל התוכנה) */
 async function pmSend(){const t=($("#pmtxt").value||"").trim(); if(!t)return;
   const ok=await safePut(`inbox/phone-msgs/${newId()}.json`,{text:t,at:new Date().toISOString()},"הודעה מהטלפון");
-  $("#pmtxt").value=""; toast(ok?"✓ נשלח למחשב":"⏳ יישלח כשתהיה רשת");}
+  $("#pmtxt").value=""; toast("✓ נשלח למחשב");}
 let SGI=[];
 function viewSugg(){$("#ttl").textContent="הצעה לשיפור"; SGI=[]; const o=(PACK&&PACK.owner)||{};
   M.innerHTML=`<div class="card"><p class="mut">ההצעה נשלחת ל${esc(o.owner||"בעל התוכנה")} (במייל ובטבלה במחשב שלו).</p>
@@ -320,7 +320,7 @@ async function saveSet(){
   try{await gh("");await saveCfgEverywhere(CFG);await refreshPack(false);credSave(CFG);$("#sres").innerHTML=`<span class="ok">✓ מחובר.</span> ${PACK?`קבצים: ${esc((PACK.defaults||[]).join(", "))}`:""}`;flush();}
   catch(e){$("#sres").innerHTML=`<span class="bad">✗ ${esc(e.message)}</span>`;}
 }
-async function refreshPack(t){try{PACK=JSON.parse(await gh("/contents/pack/phone.json",{raw:true}));LS.set("pack",PACK);try{(await caches.open("cvp-files")).keys().then(ks=>ks.forEach(k=>/pack\/default/.test(k.url)&&caches.open("cvp-files").then(c=>c.delete(k))));}catch(e){} if(t){toast("עודכן");viewSet();}}catch(e){if(t)toast("✗ "+e.message);else throw e;}}
+async function refreshPack(t){try{PACK=JSON.parse(await gh("/contents/pack/phone.json",{raw:true}));LS.set("pack",PACK);BLOBS.clear(); if(t){toast("עודכן");viewSet();}}catch(e){if(t)toast("✗ "+e.message);else throw e;}}
 const TM={he:"שלום {שם},\nמצורפים קורות החיים שלי{למשרה}. אשמח לשיחה.\nתודה,\n{אני}",en:"Hello {שם},\nPlease find my resume attached{למשרה}. I would welcome the opportunity to talk.\nBest regards,\n{אני}"};
 function tmpl(l){return (LS.get("tm",{})||{})[l]||TM[l];}
 /* ---------- נמען (משותף לשני המסלולים) */
@@ -373,8 +373,8 @@ async function doSend(how){
     job:{...r.job,url:SEND.url||"",lang:SEND.lang},contact:r.contact,agency:r.agency.company||r.agency.name?r.agency:null,via:{share:"שיתוף",wa:"וואטסאפ",mail:"אימייל"}[how],
     to:r.to.phone||r.to.email||r.to.name,sent:true,note:r.toAg?"נשלח לחברת ההשמה":""};
   const h=LS.get("hist",[]);h.unshift({...ent,file:SEND.name});LS.set("hist",h.slice(0,300));
-  const sent=await safePut(`journal/${ent.id}.json`,ent,"phone: sent "+(r.job.title||SEND.name));
-  toast(sent?"✓ נרשם ביומן":"✓ נשמר - יירשם ביומן כשתחזור הרשת");
+  while(true){try{await safePut(`journal/${ent.id}.json`,ent,"phone: sent "+(r.job.title||SEND.name)); toast("✓ נרשם ביומן"); break;}
+    catch(e){if(!confirm("ההודעה נשלחה, אבל הרישום ביומן לא הגיע לענן:\n"+e.message+"\n\nלנסות שוב?"))break;}}
 }
 /* ---------- קו"ח ברירת מחדל */
 function viewDefault(){
@@ -394,34 +394,60 @@ function viewDefault(){
 }
 async function preview(path){try{const bl=await fileBlob(path);open(URL.createObjectURL(bl),"_blank");}catch(e){toast("✗ "+e.message);}}
 async function cloudDefault(lang){const id=newId();await submit({id,kind:"default",lang},{title:`קו"ח ברירת מחדל (${lang==="he"?"עברית":"English"})`});}
-/* ---------- 1.10.44: סקירות, יומן ומשרות מהמחשב (sync/ במאגר הפרטי). נשמר בטלפון - נפתח גם בלי רשת */
+/* ---------- 1.10.44: סקירות, יומן ומשרות (sync/ במאגר הפרטי). 1.10.45: לא נשמר בטלפון */
 let SYNC=null, JOBSEL=null;
-async function syncGet(path){const key="https://cvp.local/"+path;
-  try{const t=await gh("/contents/"+path,{raw:true,ok404:true}); if(t==null)return null; try{await (await caches.open("cvp-files")).put(key,new Response(t));}catch(e){} return JSON.parse(t);}
-  catch(e){try{const h=await (await caches.open("cvp-files")).match(key); if(h){const o=await h.json(); o._offline=true; return o;}}catch(x){} throw e;}}
-async function syncIndex(force){if(SYNC&&!force&&Date.now()-SYNC._at<60000)return SYNC; const s=await syncGet("sync/index.json"); if(s){s._at=Date.now(); SYNC=s;} return s;}
-const syncLine=s=>`<p class="mut">מהמחשב: ${esc((s.updated||"").replace("T"," ").slice(0,16))}${s._offline?" · ⚡ מהשמור בטלפון":""} <a href="#" onclick="SYNC=null;go(VIEW);return false">🔄 רענן</a></p>`;
-const noSync=`<div class="card"><b>עוד אין נתונים מהמחשב</b><p class="mut">הסקירות, היומן והמשרות יעלו תוך כמה דקות כש-CV Agent פתוח במחשב (או שם: 📱 ← 🔄 סנכרן עכשיו).</p></div>`;
+const syncGet=async path=>{const t=await gh("/contents/"+path,{raw:true,ok404:true}); return t==null?null:JSON.parse(t);};
+const lsDir=async d=>((await gh("/contents/"+d,{ok404:true}))||[]).map(x=>x.name);
+const jget=async(d,n)=>{try{return await syncGet(`${d}/${n}`);}catch(e){return null;}};
+/* המצב המשותף בענן: מה שהמחשב כתב + מה שהטלפון שלח והמחשב עוד לא קלט (גם כשהמחשב כבוי) */
+async function syncIndex(force){if(SYNC&&!force&&Date.now()-SYNC._at<15000)return SYNC;
+  const [s,res,req,jobs,jup,jrn]=await Promise.all([syncGet("sync/index.json"),lsDir("results"),lsDir("requests"),lsDir("jobs"),lsDir("jupd"),lsDir("journal")]); if(!s)return null;
+  const seen=new Set(s.seen||[]), min=(s.seen||[]).slice().sort()[0]||"", rs=new Set(res), age=id=>{const m=id.match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/); return m?Date.now()-Date.UTC(m[1],m[2]-1,m[3],m[4],m[5],m[6]):1e12;};
+  s.running=req.map(n=>n.replace(/\.json$/,"")).filter(id=>!rs.has(id)&&age(id)<36e5);
+  const news=(await Promise.all(res.filter(id=>!seen.has(id)&&id>min).slice(-25).map(id=>jget("results/"+id,"result.json")))).filter(x=>x&&x.status==="ok"&&["tailor","edit","regen"].includes(x.kind));
+  const old=new Set(news.map(x=>x.base).filter(Boolean)); s.fresh=news.filter(x=>!old.has(x.id)).sort((a,b)=>a.id<b.id?1:-1); s.over={}; s.fresh.forEach(x=>{if(x.pc_draft&&!s.over[x.pc_draft])s.over[x.pc_draft]=x.id;});
+  s.newJobs=(await Promise.all(jobs.slice(-15).map(n=>jget("jobs",n)))).filter(Boolean);
+  (await Promise.all(jup.slice(-20).map(n=>jget("jupd",n)))).forEach(u=>{const a=u&&(s.journal||[]).find(x=>x.id===u.aid); if(a){if(u.status)a.status=u.status; if(u.notes!=null)a.notes=u.notes;}});
+  (await Promise.all(jrn.slice(-20).map(n=>jget("journal",n)))).forEach(e=>{if(!e)return; const a=(s.journal||[]).find(x=>e.pc_draft&&x.draft_id===e.pc_draft), j=e.job||{}, c=e.contact||{};
+    if(a){a.status="נשלח"; a.sent_at=e.at;} else (s.journal=s.journal||[]).unshift({id:0,job_title:j.title,company:j.company,status:"נשלח",sent_at:e.at,contact_name:c.name});});
+  s._at=Date.now(); SYNC=s; return s;}
+const syncLine=s=>`<p class="mut">☁ מהענן · המחשב עדכן: ${esc((s.updated||"").replace("T"," ").slice(0,16))} <a href="#" onclick="SYNC=null;go(VIEW);return false">🔄 רענן</a></p>`;
+const noSync=`<div class="card"><b>עוד אין נתונים מהמחשב</b><p class="mut">הסקירות, היומן והמשרות ייכתבו לענן כש-CV Agent ייפתח במחשב.</p></div>`;
 const heD=t=>{const m=String(t||"").match(/^(\d{4})-(\d\d)-(\d\d)/); return m?`${m[3]}/${m[2]}/${m[1]}`:"";};
 async function viewRevs(){
   $("#ttl").textContent="סקירות"; M.innerHTML=`<div class="card"><span class="spin"></span> טוען...</div>`;
   let s=null, err=""; try{s=await syncIndex();}catch(e){err=e.message;} if(VIEW!=="revs")return;
-  const seen=new Set((s&&s.seen)||[]), loc=LS.get("gen",[]).filter(x=>!seen.has(x.id)), pend=LS.get("pending",[]).filter(p=>p.kind!=="default");
+  const loc=((s&&s.fresh)||[]).filter(x=>!x.pc_draft).map(x=>({id:x.id,title:x.job.title,company:x.job.company,at:x.finished})), T=LS.get("titles",{}), pend=((s&&s.running)||[]).map(id=>({id,title:T[id]||"בקשה מהטלפון"}));
   M.innerHTML=`${err?`<div class="card bad">✗ ${esc(err)}</div>`:""}${s?syncLine(s):err?"":noSync}
-  ${pend.length?`<div class="card"><b>בתהליך בענן</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||"משרה")}</span><button class="b alt" onclick="go('res','${esc(p.id)}')">פתח</button></div>`).join("")}</div>`:""}
-  ${loc.length?`<div class="card"><b>מהטלפון</b> <span class="mut">(עוד לא נקלטו במחשב)</span>${loc.map(x=>`<div class="hist"><span><b>${esc(x.title||"משרה")}</b> ${esc(x.company||"")}<br><span class="mut">${heD(x.at)}</span></span><button class="b alt" onclick="go('res','${esc(x.id)}')">פתח</button></div>`).join("")}</div>`:""}
+  ${pend.length?`<div class="card"><b>בתהליך בענן</b>${pend.map(p=>`<div class="hist"><span>${esc(p.title||LS.get("titles",{})[p.id]||"משרה")}</span><button class="b alt" onclick="go('res','${esc(p.id)}')">פתח</button></div>`).join("")}</div>`:""}
+  ${loc.length?`<div class="card"><b>חדשות מהטלפון</b>${loc.map(x=>`<div class="hist"><span><b>${esc(x.title||"משרה")}</b> ${esc(x.company||"")}<br><span class="mut">${heD(x.at)}</span></span><button class="b alt" onclick="go('res','${esc(x.id)}')">פתח</button></div>`).join("")}</div>`:""}
   ${s?`<div class="card"><input id="rq" placeholder="🔎 חיפוש: משרה, חברה, מספר" oninput="revList()"><label class="mut"><input type="checkbox" id="rirr" style="width:auto" onchange="revList()"> הצג גם "לא רלוונטי"</label></div><div class="card"><b>כל הסקירות</b> <span id="rcnt" class="mut"></span><div id="rl"></div></div>`:""}`;
   if(s)revList();
 }
 function revList(){const q=($("#rq").value||"").trim().toLowerCase(), irr=$("#rirr").checked;
   const l=(SYNC.reviews||[]).filter(r=>(irr||!r.irrelevant)&&(!q||`${r.id} ${r.title} ${r.company}`.toLowerCase().includes(q)));
   $("#rcnt").textContent=`(${l.length})`;
-  $("#rl").innerHTML=l.map(r=>`<div class="hist"><span><b>${esc(r.title||"משרה")}</b> ${esc(r.company||"")}<br><span class="mut">#${r.id} · ${heD(r.created_at)} · ${r.target_lang==="en"?"אנגלית":"עברית"}${r.score!=null?` · ${esc(r.score)}%`:""}${r.approved?" · ✔ אושרה":""}${r.irrelevant?" · 🚫":""}</span></span><button class="b alt" onclick="go('res','pc:${r.id}')">פתח</button></div>`).join("")||`<p class="mut">לא נמצאו</p>`;}
+  $("#rl").innerHTML=l.map(r=>`<div class="hist"><span><b>${esc(r.title||"משרה")}</b> ${esc(r.company||"")}<br><span class="mut">#${r.id} · ${heD(r.created_at)} · ${r.target_lang==="en"?"אנגלית":"עברית"}${r.score!=null?` · ${esc(r.score)}%`:""}${r.approved?" · ✔ אושרה":""}${r.irrelevant?" · 🚫":""}${(SYNC.over||{})[r.id]?" · 📱 עודכנה בטלפון":""}</span></span><button class="b alt" onclick="go('res','pc:${r.id}')">פתח</button></div>`).join("")||`<p class="mut">לא נמצאו</p>`;}
 async function openPc(id){
   M.innerHTML=`<div class="card"><span class="spin"></span> טוען סקירה #${esc(id.slice(3))}...</div>`;
-  try{const d=await syncGet(`sync/drafts/${+id.slice(3)}.json`); if(VIEW!=="res")return;
-    if(!d){M.innerHTML=`<div class="card">הסקירה לא נמצאה (אולי נמחקה במחשב).</div>`;return;} showResult(d.view);}
+  try{const n=+id.slice(3), [ix,d]=await Promise.all([syncIndex(),syncGet(`sync/drafts/${n}.json`)]); if(VIEW!=="res")return;
+    const nw=ix&&(ix.over||{})[n]; if(nw){showResult(ix.fresh.find(x=>x.id===nw)); return lockOpen(n);}
+    if(!d){M.innerHTML=`<div class="card">הסקירה לא נמצאה (אולי נמחקה במחשב).</div>`;return;} showResult(d.view); lockOpen(n);}
   catch(e){M.innerHTML=`<div class="card bad">✗ ${esc(e.message)}</div>`;}}
+/* ---------- 1.10.45: סקירה פתוחה במקום אחר (locks/<id>.json בענן). הנעילה נבדקת רק כל עוד הסקירה פתוחה כאן */
+let LKID=0, LKSHA="", RO="", LKT=0; const ME=()=>"phone:"+devId(), LTTL=9e5;
+async function lkGet(n){const x=await gh(`/contents/locks/${n}.json`,{ok404:true}); if(!x)return [null,""]; try{return [JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(x.content.replace(/\s/g,"")),c=>c.charCodeAt(0)))),x.sha];}catch(e){return [null,x.sha];}}
+const lkPut=(n,sha,at)=>gh(`/contents/locks/${n}.json`,{method:"PUT",body:JSON.stringify({message:"lock",content:b64(JSON.stringify({dev:ME(),name:"טלפון",at})),...(sha?{sha}:{})}),keepalive:!at});
+function roBar(){const o=$("#robar"); if(o)o.remove(); if(!RO||VIEW!=="res")return; M.insertAdjacentHTML("afterbegin",`<div id="robar" class="card warn">🔒 <b>קריאה בלבד</b> - הסקירה פתוחה לעריכה ב${esc(RO)}.<button class="b alt w" onclick="lockForce()">✏ סגור שם וערוך כאן</button></div>`);}
+async function lockOpen(n,force){const v=CUR; try{const [c,sha]=await lkGet(n), live=c&&c.at&&Date.now()-c.at<LTTL&&c.dev!==ME(); if(CUR!==v||VIEW!=="res")return;
+    if(live&&!force){RO=c.name||"מכשיר אחר"; LKT=n; roBar(); if(confirm(`🔒 הסקירה פתוחה ב${RO} (מאז ${new Date(c.at).toLocaleTimeString("he-IL",{hour:"2-digit",minute:"2-digit"})}).\n\nאישור = לסגור אותה שם ולערוך כאן\nביטול = לפתוח כאן לקריאה בלבד`))return lockForce(); return;}
+    const w=await lkPut(n,sha,Date.now()); if(CUR!==v||VIEW!=="res"){lkPut(n,w.content.sha,0).catch(()=>{});return;} LKID=n; LKSHA=w.content.sha; RO=""; roBar();}catch(e){}}  /* בלי נעילה עדיין אין דריסה: המחשב משווה גרסאות */
+async function lockForce(){const n=LKT; await lockOpen(n,true); if(!RO){toast("✏ העריכה עברה לכאן. טוען את הגרסה האחרונה..."); SYNC=null; setTimeout(()=>{if(VIEW==="res"){LKID=0;go("res","pc:"+n);}},2500);}}
+function lockDrop(){RO=""; if(LKID){lkPut(LKID,LKSHA,0).catch(()=>{}); LKID=0;}}
+setInterval(async()=>{if(!LKID||document.visibilityState!=="visible")return; const n=LKID; try{const [c,sha]=await lkGet(n); if(LKID!==n)return;
+    if(c&&c.dev!==ME()&&c.at){LKID=0; LKT=n; RO=c.name||"מכשיר אחר"; roBar(); toast(`🔒 העריכה עברה ל${RO}. מה שכתבת עדיין מוצג - אפשר להעתיק`,8000);}
+    else{LKSHA=sha; if(!c||Date.now()-c.at>3e5){const w=await lkPut(n,sha,Date.now()); LKSHA=w.content.sha;}}}catch(e){}},30000);
+addEventListener("pagehide",()=>{if(LKID)lkPut(LKID,LKSHA,0).catch(()=>{});});
 /* משרות: הוספה לרשימה במחשב + חילול ממשרה קיימת */
 async function viewJobs(){
   $("#ttl").textContent="משרות";
@@ -431,8 +457,8 @@ async function viewJobs(){
    <button class="b w" onclick="jobAdd()">➕ הוסף לרשימת המשרות</button><button class="b alt w" onclick="jobGen()">✨ חולל קו"ח עכשיו</button>
    <p class="mut">"הוסף" - המשרה תופיע ב"משרות" במחשב (פרטים חסרים נשלפים שם מהקישור). "חולל" - נוצר בענן ונוסף לסקירות וליומן.</p></details><div id="jl2"><div class="card"><span class="spin"></span> טוען...</div></div>`;
   let s=null, err=""; try{s=await syncIndex();}catch(e){err=e.message;} const b=$("#jl2"); if(!b)return;
-  const wait=LS.get("jobsent",[]).filter(x=>Date.now()-x.at<864e5&&!(s&&s.updated&&new Date(s.updated)>new Date(x.at+6e4)));
-  b.innerHTML=`${wait.length?`<div class="card"><b>⏳ נשלחו למחשב</b>${wait.map(x=>`<div class="mut">${esc(x.t)}</div>`).join("")}</div>`:""}${err?`<div class="card bad">✗ ${esc(err)}</div>`:""}${s?`${syncLine(s)}<div class="card"><b>משרות פתוחות</b> <span class="mut">(ידניות, מועדפות והמתאימות ביותר)</span><input id="jq" placeholder="🔎 חיפוש" oninput="jobList()" style="margin-top:8px"><div id="jll"></div></div>`:err?"":noSync}`;
+  const wait=((s&&s.newJobs)||[]).map(j=>({t:[j.title||j.url||(j.description||"").slice(0,60),j.company].filter(Boolean).join(" · ")}));
+  b.innerHTML=`${wait.length?`<div class="card"><b>➕ נוספו מהטלפון</b>${wait.map(x=>`<div class="mut">${esc(x.t)}</div>`).join("")}</div>`:""}${err?`<div class="card bad">✗ ${esc(err)}</div>`:""}${s?`${syncLine(s)}<div class="card"><b>משרות פתוחות</b> <span class="mut">(ידניות, מועדפות והמתאימות ביותר)</span><input id="jq" placeholder="🔎 חיפוש" oninput="jobList()" style="margin-top:8px"><div id="jll"></div></div>`:err?"":noSync}`;
   if(s)jobList();
 }
 function jobList(){const q=($("#jq").value||"").trim().toLowerCase();
@@ -440,8 +466,8 @@ function jobList(){const q=($("#jq").value||"").trim().toLowerCase();
 function jobPick(id){const j=(SYNC.jobs||[]).find(x=>x.id===id); if(!j)return; JOBSEL={id,url:j.url||"",text:[j.title,j.company,j.location,j.description].filter(Boolean).join("\n"),desc:(j.description||"").length}; go("tailor");}
 const jobForm=()=>({url:$("#nu").value.trim(),title:$("#nt").value.trim(),company:$("#nc").value.trim(),location:$("#nl").value.trim(),description:$("#nd").value.trim()});
 async function jobAdd(){const j=jobForm(); if(!j.url&&!j.title&&!j.description)return toast("מלא קישור, שם משרה או תיאור");
-  try{const ok=await safePut(`jobs/${newId()}.json`,{...j,at:new Date().toISOString()},"phone: job"); const t=j.title||j.url||j.description.split("\n")[0].slice(0,60);
-    LS.set("jobsent",[{t,at:Date.now()},...LS.get("jobsent",[])].slice(0,20)); toast(ok?"✓ נשלח - יופיע ברשימה במחשב תוך כמה דקות":"⏳ יישלח כשתהיה רשת",5000); viewJobs();}catch(e){toast("✗ "+e.message,6000);}}
+  try{await safePut(`jobs/${newId()}.json`,{...j,at:new Date().toISOString()},"phone: job"); const t=j.title||j.url||j.description.split("\n")[0].slice(0,60);
+    toast("✓ נוספה לענן"); viewJobs();}catch(e){toast("✗ "+e.message,6000);}}
 function jobGen(){const j=jobForm(); if(!j.url&&!j.description)return toast("לחילול צריך קישור או תיאור"); JOBSEL={url:j.url,text:j.description?[j.title,j.company,j.location,j.description].filter(Boolean).join("\n"):"",desc:j.description.length}; go("tailor");}
 /* ---------- קו"ח מותאם למשרה */
 function viewTailor(){
@@ -469,10 +495,11 @@ async function tailor(){
 }
 async function submit(req,meta){
   const id=req.id, pend=LS.get("pending",[]);
+  if(RO&&(req.kind==="edit"||req.kind==="regen"))return toast(`🔒 קריאה בלבד - הסקירה פתוחה ב${RO}`,5000);
   const sent=await safePut(`requests/${id}.json`,req,`phone: ${req.kind}`).catch(e=>{toast("✗ "+e.message,6000);return null;});
   if(sent===null)return;
-  pend.unshift({id,kind:req.kind,title:meta.title,at:Date.now(),base:req.base||""});LS.set("pending",pend);
-  toast(sent?"נשלח לענן ✓":"אין רשת - יישלח אוטומטית כשתחזור");
+  LS.set("titles",{...LS.get("titles",{}),[id]:meta.title}); pend.unshift({id,kind:req.kind,at:Date.now(),base:req.base||""});LS.set("pending",pend);
+  toast("נשלח לענן ✓");
   go("res",id);
 }
 /* ---------- תוצאה: הצגה, עריכה (נבדקת שוב בענן), שליחה */
@@ -480,10 +507,10 @@ let POLL=null;
 async function viewResult(id){
   clearTimeout(POLL); id=String(id||""); if(id.startsWith("pc:")){$("#ttl").textContent="סקירה #"+id.slice(3); return openPc(id);} $("#ttl").textContent="תוצאה";
   let cached=LS.get("res_"+id,null);
-  if(!cached&&LS.get("gen",[]).some(x=>x.id===id)){try{cached=JSON.parse(await gh(`/contents/results/${id}/result.json`,{raw:true}));}catch(e){M.innerHTML=`<div class="card bad">✗ ${esc(e.message)}</div>`;return;}}  /* האחסון בטלפון התמלא */
+  
   if(cached)return showResult(cached);
   const p=LS.get("pending",[]).find(x=>x.id===id)||{};
-  M.innerHTML=`<div class="card"><span class="spin"></span> <b>יוצר בענן...</b><p class="mut">${esc(p.title||"")}</p><p class="mut">בדרך כלל 2-4 דקות (הפעלה + LibreOffice + מודל השפה + בדיקת נאמנות). אפשר לסגור ולחזור.</p>
+  M.innerHTML=`<div class="card"><span class="spin"></span> <b>יוצר בענן...</b><p class="mut">${esc(LS.get("titles",{})[id]||"")}</p><p class="mut">בדרך כלל 2-4 דקות (הפעלה + LibreOffice + מודל השפה + בדיקת נאמנות). אפשר לסגור ולחזור.</p>
   ${CFG.repo?`<a class="mut" href="https://github.com/${esc(CFG.repo)}/actions" target="_blank" rel="noopener">מצב הריצה ב-GitHub</a>`:""}<div id="pst" class="mut"></div></div>`;
   const tick=async()=>{if(VIEW!=="res")return;
     try{const t=await gh(`/contents/results/${id}/result.json`,{raw:true,ok404:true}); if(t){const r=JSON.parse(t);LS.set("res_"+id,r);LS.set("pending",LS.get("pending",[]).filter(x=>x.id!==id));
@@ -595,11 +622,10 @@ async function amAct(a,q){if(q&&!confirm(q))return; try{await amCall(PACK.automa
 /* ---------- יומן (בטלפון) */
 function viewHist(){
   $("#ttl").textContent="יומן";
-  const h=LS.get("hist",[]), g=LS.get("gen",[]), q=queue();
+  const h=LS.get("hist",[]), g=LS.get("gen",[]);
   M.innerHTML=`<div class="card"><input id="hq" placeholder="🔎 חיפוש: משרה, חברה, איש קשר..." oninput="viewHistF()"></div>
-  ${q.length?`<div class="card warn">⏳ ${q.length} פריטים ממתינים לרשת <button class="b alt" onclick="flush()">שלח עכשיו</button></div>`:""}
   <div id="jrn"><div class="card"><span class="spin"></span> טוען את היומן מהמחשב...</div></div>
-  <details class="card"><summary>נשלחו מהטלפון הזה</summary><div id="hl"></div></details>
+  <div id="hl" style="display:none"></div>
   <div class="card"><b>נוצרו בענן</b>${g.map(x=>`<div class="hist"><span>${esc(x.title||"משרה")} <span class="mut">${esc(x.company||"")} · ${esc((x.at||"").slice(0,10))}</span></span><button class="b alt" onclick="go('res','${x.id}')">פתח</button></div>`).join("")||`<p class="mut">עדיין אין</p>`}</div>`;
   viewHistF();
   syncIndex().then(s=>{const b=$("#jrn"); if(!b||VIEW!=="hist")return; b.innerHTML=s?`${syncLine(s)}<div class="card"><b>יומן המשרות</b> <span class="mut">(${(s.journal||[]).length})</span><div id="jr"></div></div>`:noSync; viewHistF();})
@@ -613,7 +639,7 @@ function viewJrec(id){const a=((SYNC&&SYNC.journal)||[]).find(x=>x.id===+id); if
   <div class="card"><label>סטטוס</label><select id="js">${(SYNC.statuses||[a.status]).map(x=>`<option ${x===a.status?"selected":""}>${esc(x)}</option>`).join("")}</select><label>הערות</label><textarea id="jn">${esc(a.notes||"")}</textarea><button class="b w" onclick="jrecSave(${+a.id})">💾 שמור (מתעדכן ביומן במחשב)</button></div>`;}
 async function jrecSave(id){const a=SYNC.journal.find(x=>x.id===id), st=$("#js").value, n=$("#jn").value, u={aid:id,at:new Date().toISOString()};
   if(st!==a.status)u.status=st; if(n!==(a.notes||"")){u.notes=n; u.old_notes=a.notes||"";} if(!u.status&&u.notes===undefined)return toast("לא השתנה דבר");
-  try{const ok=await safePut(`jupd/${newId()}.json`,u,"phone: journal"); a.status=st; a.notes=n; toast(ok?"✓ נשלח ליומן במחשב":"⏳ יישלח כשתהיה רשת"); go("hist");}catch(e){toast("✗ "+e.message,6000);}}
+  try{await safePut(`jupd/${newId()}.json`,u,"phone: journal"); toast("✓ היומן עודכן"); go("hist");}catch(e){toast("✗ "+e.message,6000);}}
 function viewHistF(){const jr=$("#jr"); if(jr&&SYNC)jr.innerHTML=(SYNC.journal||[]).filter(a=>!$("#hq").value||[a.job_title,a.company,a.contact_name,a.agency,a.status].join(" ").toLowerCase().includes($("#hq").value.toLowerCase())).map(a=>`<div class="hist"><span><b>${esc(a.job_title||"משרה")}</b> ${esc(a.company||"")}<br><span class="mut">${heD(a.sent_at||a.created_at)} · ${esc(a.status||"")}${a.contact_name?` · ${esc(a.contact_name)}`:""}</span></span><button class="b alt" onclick="go('jrec',${+a.id})">פתח</button></div>`).join("")||`<p class="mut">לא נמצאו</p>`;
   const q=($("#hq").value||"").toLowerCase(), h=LS.get("hist",[]).filter(x=>!q||JSON.stringify(x).toLowerCase().includes(q));
   $("#hl").innerHTML=h.map(x=>`<div class="hist"><span><b>${esc(x.job.title||x.file)}</b> ${esc(x.job.company||"")}<br><span class="mut">${esc(x.at.replace("T"," ").slice(0,16))} · ${esc(x.via)} · ${esc(x.contact.name||x.to||"")}${x.agency?` · דרך ${esc(x.agency.company||x.agency.name)}`:""}</span></span></div>`).join("")||`<p class="mut">עדיין אין</p>`;}
