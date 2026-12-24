@@ -66,7 +66,7 @@ const LS={get:(k,d)=>{if(CONTENT.test(k))return k in MEM?MEM[k]:d; try{const v=l
 let OLDQ=[]; (()=>{try{OLDQ=JSON.parse(localStorage.getItem("cvp_queue")||"[]"); Object.keys(localStorage).filter(k=>k.startsWith("cvp_")&&CONTENT.test(k.slice(4))&&!(k==="cvp_queue"&&OLDQ.length)).forEach(k=>localStorage.removeItem(k));
   const pd=JSON.parse(localStorage.getItem("cvp_pending")||"[]"); localStorage.setItem("cvp_pending",JSON.stringify(pd.map(({id,kind,at,base})=>({id,kind,at,base}))));}catch(e){} try{caches.delete("cvp-files");}catch(e){}})();
 let CFG=LS.get("cfg",{repo:"",token:""}), PACK=LS.get("pack",null), CUR=null, VIEW="home";
-const APP_VER="1.10.47 (build 20261224-a)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
+const APP_VER="1.10.48 (build 20261224-b)";  /* 1.10.23: מוחלף בגרסה האמיתית בהעלאה מהמחשב */
 const VER_OK=!/^__/.test(APP_VER), VER=VER_OK?APP_VER:"(פיתוח)";
 function toast(t,ms=3500){const e=$("#toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",ms);}
 /* ---------- מצב כהה: כהה כברירת מחדל (1.10.35) / אוטומטי (לפי הטלפון) / בהיר */
