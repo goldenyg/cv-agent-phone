@@ -1,5 +1,5 @@
 /* CV Agent phone - service worker: שומר רק את מעטפת האפליקציה. 1.10.45: סקירות וקו"ח לא נשמרים בטלפון */
-const V="cvp-shell-1.10.46 (build 20261223-d)";  // 1.10.23: מוחלף בגרסה בכל העלאה מהמחשב (phonesync.phone_files) - גרסה חדשה = Cache חדש
+const V="cvp-shell-1.10.47 (build 20261224-a)";  // 1.10.23: מוחלף בגרסה בכל העלאה מהמחשב (phonesync.phone_files) - גרסה חדשה = Cache חדש
 const SHELL=["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png","icon-maskable-192.png","icon-maskable-512.png","am-icon-192.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k==="cvp-files"||(k.startsWith("cvp-shell")&&k!==V)).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
